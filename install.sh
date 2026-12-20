@@ -26,6 +26,7 @@ while true; do
     echo "║  1. Install HVM Panel                ║"
     echo "║  2. Install HVM Node                 ║"
     echo "║  3. Update HVM Panel                 ║"
+    echo "║  4. Update HVM Node                  ║"
     echo "║  0. Exit                             ║"
     echo "╠══════════════════════════════════════╣"
     echo "║       Made By PurpleGamerz           ║"
@@ -37,6 +38,7 @@ while true; do
         1) bash "$REPO_DIR/installer/install.sh" panel ;;
         2) bash "$REPO_DIR/installer/install.sh" node ;;
         3) bash "$REPO_DIR/installer/update-panel.sh" ;;
+        4) bash "$REPO_DIR/installer/update-node.sh" ;;
         0) exit 0 ;;
         *) echo "Invalid option."; sleep 2 ;;
     esac
