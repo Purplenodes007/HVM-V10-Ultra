@@ -8,9 +8,13 @@ HVM VPS Management Panel with a separate remote Node Agent.
 - Node Agent: Remote LXC / Incus management service.
 - Installer: Interactive Panel / Node installation.
 
-## Supported Operating System
+## Supported Operating Systems
 
-- Ubuntu 24.04 LTS
+- Ubuntu 22.04 LTS (Jammy Jellyfish)
+- Ubuntu 24.04 LTS (Noble Numbat)
+- Ubuntu 26.04 LTS (Resolute Raccoon)
+
+Both Panel and Node installers support these Ubuntu LTS releases.
 
 ## First Installation Credentials
 
@@ -21,7 +25,7 @@ Change the initial password immediately after first login.
 
 ## Node Runtime
 
-The Node Agent automatically detects an installed LXC or Incus runtime.
+The Node Agent automatically detects an installed LXD or Incus runtime.
 
 ## Security
 

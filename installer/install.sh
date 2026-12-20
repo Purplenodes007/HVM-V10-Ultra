@@ -21,10 +21,21 @@ fi
 
 . /etc/os-release
 
-if [[ "$ID" != "ubuntu" || "$VERSION_ID" != "24.04" ]]; then
-    echo "This installer currently supports Ubuntu 24.04 only."
+if [[ "$ID" != "ubuntu" ]]; then
+    echo "ERROR: Only Ubuntu is supported."
     exit 1
 fi
+
+case "$VERSION_ID" in
+    22.04|24.04|26.04)
+        echo "Supported Ubuntu version detected: Ubuntu $VERSION_ID"
+        ;;
+    *)
+        echo "ERROR: Unsupported Ubuntu version: $VERSION_ID"
+        echo "Supported versions: 22.04 LTS, 24.04 LTS, 26.04 LTS"
+        exit 1
+        ;;
+esac
 
 export DEBIAN_FRONTEND=noninteractive
 
