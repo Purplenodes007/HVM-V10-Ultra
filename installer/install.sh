@@ -135,14 +135,39 @@ elif [[ "$MODE" == "node" ]]; then
         exit 1
     fi
 
-    if command -v lxc >/dev/null 2>&1; then
-        RUNTIME="LXC"
-    elif command -v incus >/dev/null 2>&1; then
+    # Detect an existing Incus installation first.
+    if command -v incus >/dev/null 2>&1; then
         RUNTIME="Incus"
+    elif command -v snap >/dev/null 2>&1 && snap list lxd >/dev/null 2>&1; then
+        RUNTIME="LXD"
     else
-        echo "Neither LXC nor Incus was detected."
-        echo "Install and configure your container runtime before installing the node."
-        exit 1
+        echo "LXD is not installed. Installing LXD automatically..."
+
+        # Do not overwrite or conflict with classic Linux LXC.
+        if command -v lxc >/dev/null 2>&1; then
+            echo "ERROR: An existing non-Snap LXC command was detected."
+            echo "Please review it before installing LXD to avoid conflicts."
+            exit 1
+        fi
+
+        apt-get install -y snapd
+        systemctl enable --now snapd.socket
+        snap install lxd
+
+        LXD_BIN="$(command -v lxd || true)"
+        if [[ -z "$LXD_BIN" && -x /snap/bin/lxd ]]; then
+            LXD_BIN="/snap/bin/lxd"
+        fi
+
+        if [[ -z "$LXD_BIN" ]]; then
+            echo "ERROR: LXD command was not found after installation."
+            exit 1
+        fi
+
+        echo "Initializing new LXD installation..."
+        "$LXD_BIN" init --auto
+
+        RUNTIME="LXD"
     fi
 
     echo "Detected runtime: $RUNTIME"

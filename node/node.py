@@ -23,13 +23,31 @@ if not API_KEY or len(API_KEY) < 40:
     raise RuntimeError("HVM_NODE_API_KEY missing or too short")
 
 def detect_runtime():
-    if shutil.which("lxc"):
-        return "lxc"
-    if shutil.which("incus"):
-        return "incus"
-    return None
+    # Incus has its own executable.
+    incus_bin = shutil.which("incus")
+    if incus_bin:
+        return "incus", incus_bin
 
-RUNTIME = detect_runtime()
+    # LXD uses the "lxc" client, but classic LXC does not.
+    snap_bin = shutil.which("snap") or (
+        "/usr/bin/snap" if Path("/usr/bin/snap").exists() else None
+    )
+    lxc_bin = shutil.which("lxc") or (
+        "/snap/bin/lxc" if Path("/snap/bin/lxc").exists() else None
+    )
+
+    if snap_bin and lxc_bin:
+        result = subprocess.run(
+            [snap_bin, "list", "lxd"],
+            capture_output=True,
+            text=True
+        )
+        if result.returncode == 0:
+            return "lxd", lxc_bin
+
+    return None, None
+
+RUNTIME, RUNTIME_BIN = detect_runtime()
 
 def run_command(command, timeout=30):
     timeout = max(1, min(int(timeout), 21600))
@@ -75,7 +93,7 @@ def container_command(container, command, timeout=20):
 
     safe_name = shlex.quote(container)
     result = run_command(
-        f"{RUNTIME} exec {safe_name} -- bash -lc {shlex.quote(command)}",
+        f"{RUNTIME_BIN} exec {safe_name} -- bash -lc {shlex.quote(command)}",
         timeout
     )
     if result["returncode"] != 0:
@@ -110,7 +128,7 @@ def info():
             "host_exec",
             "container_stats",
             "container_control",
-            "lxc",
+            "lxd",
             "incus"
         ]
     })
@@ -178,7 +196,7 @@ def container_stats():
             return jsonify({"status": "error", "error": "Invalid container name"}), 400
         safe_name = shlex.quote(name)
         state = run_command(
-            f"{RUNTIME} info {safe_name}",
+            f"{RUNTIME_BIN} info {safe_name}",
             15
         )
         if state["returncode"] != 0:
@@ -233,7 +251,7 @@ def container_control(action):
         return jsonify({"success": False, "error": "Invalid container name"}), 400
 
     result = run_command(
-        f"{RUNTIME} {action} {shlex.quote(str(name))}",
+        f"{RUNTIME_BIN} {action} {shlex.quote(str(name))}",
         data.get("timeout", 60)
     )
 
