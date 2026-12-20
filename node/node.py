@@ -23,27 +23,46 @@ if not API_KEY or len(API_KEY) < 40:
     raise RuntimeError("HVM_NODE_API_KEY missing or too short")
 
 def detect_runtime():
-    # Incus has its own executable.
+    """Detect the actual LXD/Incus CLI, never classic LXC.
+
+    Snap LXD must be checked before PATH's `lxc`, because Ubuntu can have
+    /usr/sbin/lxc (classic LXC) alongside /snap/bin/lxc (LXD client).
+    """
     incus_bin = shutil.which("incus")
     if incus_bin:
         return "incus", incus_bin
 
-    # LXD uses the "lxc" client, but classic LXC does not.
     snap_bin = shutil.which("snap") or (
         "/usr/bin/snap" if Path("/usr/bin/snap").exists() else None
     )
-    lxc_bin = shutil.which("lxc") or (
-        "/snap/bin/lxc" if Path("/snap/bin/lxc").exists() else None
-    )
 
-    if snap_bin and lxc_bin:
-        result = subprocess.run(
-            [snap_bin, "list", "lxd"],
-            capture_output=True,
-            text=True
-        )
-        if result.returncode == 0:
-            return "lxd", lxc_bin
+    if snap_bin:
+        try:
+            result = subprocess.run(
+                [snap_bin, "list", "lxd"],
+                capture_output=True,
+                text=True,
+                timeout=10
+            )
+            if result.returncode == 0 and Path("/snap/bin/lxc").exists():
+                return "lxd", "/snap/bin/lxc"
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+
+    # Support non-Snap LXD installations, but reject classic LXC.
+    candidate = shutil.which("lxc")
+    if candidate:
+        try:
+            result = subprocess.run(
+                [candidate, "info"],
+                capture_output=True,
+                text=True,
+                timeout=8
+            )
+            if result.returncode == 0:
+                return "lxd", candidate
+        except (subprocess.TimeoutExpired, OSError):
+            pass
 
     return None, None
 
@@ -123,6 +142,7 @@ def info():
         "python_version": os.sys.version,
         "hostname": socket.gethostname(),
         "runtime": RUNTIME or "not-installed",
+        "runtime_binary": RUNTIME_BIN or None,
         "features": [
             "file_transfer",
             "host_exec",

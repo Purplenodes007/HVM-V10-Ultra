@@ -3199,55 +3199,105 @@ def pve_install_guest(vps_id, node_id, opts):
 
 
 _LOCAL_LXC_BIN_CACHE = None
-_REMOTE_LXC_BIN_CACHE = {}  # node_id -> 'lxc' | 'incus'
+_REMOTE_LXC_BIN_CACHE = {}  # node_id -> absolute LXD/Incus executable
+
+
+def _detect_local_lxc_binary() -> str:
+    """Detect LXD/Incus CLI without accidentally selecting classic LXC."""
+    incus_bin = shutil.which("incus")
+    if incus_bin:
+        return incus_bin
+
+    snap_bin = shutil.which("snap") or (
+        "/usr/bin/snap" if os.path.exists("/usr/bin/snap") else None
+    )
+    if snap_bin:
+        try:
+            result = subprocess.run(
+                [snap_bin, "list", "lxd"],
+                capture_output=True,
+                text=True,
+                timeout=10
+            )
+            if result.returncode == 0 and os.path.exists("/snap/bin/lxc"):
+                return "/snap/bin/lxc"
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+
+    candidate = shutil.which("lxc")
+    if candidate:
+        try:
+            result = subprocess.run(
+                [candidate, "info"],
+                capture_output=True,
+                text=True,
+                timeout=8
+            )
+            if result.returncode == 0:
+                return candidate
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+
+    raise RuntimeError(
+        "No working LXD/Incus CLI found. Classic LXC is not compatible."
+    )
 
 
 def _local_lxc_binary() -> str:
-    """Incus is the actively-maintained LXD fork and is what newer Debian/
-    Ubuntu releases ship by default; some hosts only have `incus` on PATH,
-    not `lxc`. Its CLI is subcommand-compatible with LXD's `lxc` for
-    everything this panel uses (init/start/stop/config/exec/snapshot/
-    publish/image/query/delete/move/restart), so just pick whichever binary
-    actually exists. Cached once per process; prefers `lxc` for backward
-    compatibility with existing LXD installs."""
     global _LOCAL_LXC_BIN_CACHE
     if _LOCAL_LXC_BIN_CACHE is None:
-        if shutil.which("lxc"):
-            _LOCAL_LXC_BIN_CACHE = "lxc"
-        elif shutil.which("incus"):
-            _LOCAL_LXC_BIN_CACHE = "incus"
-            logger.info("[LXC] 'lxc' binary not found; using 'incus' instead.")
-        else:
-            _LOCAL_LXC_BIN_CACHE = "lxc"  # unchanged behaviour -> same error as before
+        _LOCAL_LXC_BIN_CACHE = _detect_local_lxc_binary()
     return _LOCAL_LXC_BIN_CACHE
 
 
 async def _remote_lxc_binary(node: dict) -> str:
-    """Same detection as _local_lxc_binary(), but for a remote node reached
-    through its /api/execute agent. Best-effort: any failure here just falls
-    back to the original hardcoded 'lxc', so this can never make a working
-    remote node worse."""
-    node_id = node.get('id')
+    """Read the authenticated node agent's detected runtime executable."""
+    node_id = node.get("id")
     if node_id in _REMOTE_LXC_BIN_CACHE:
         return _REMOTE_LXC_BIN_CACHE[node_id]
-    chosen = "lxc"
+
     try:
-        import requests
-        url = f"{node['url']}/api/execute"
-        data = {"command": "command -v lxc >/dev/null 2>&1 && echo lxc || "
-                           "(command -v incus >/dev/null 2>&1 && echo incus || echo lxc)",
-                "timeout": 10}
+        url = f"{node['url']}/api/info"
         headers = {"X-API-Key": node["api_key"]}
-        r = requests.post(url, json=data, headers=headers,
-                           timeout=15, verify=bool(node.get('verify_ssl', 1)))
-        if r.ok:
-            out = (r.json().get("stdout") or "").strip()
-            if out in ("lxc", "incus"):
-                chosen = out
+        response = requests.get(
+            url,
+            headers=headers,
+            timeout=15,
+            verify=bool(node.get("verify_ssl", 1))
+        )
+        response.raise_for_status()
+        info = response.json()
+
+        runtime = str(info.get("runtime") or "").lower()
+        runtime_binary = info.get("runtime_binary")
+
+        if runtime not in ("lxd", "incus"):
+            raise RuntimeError(
+                f"Unsupported runtime '{runtime or 'unknown'}'. "
+                "Install and start LXD or Incus and update the node agent."
+            )
+
+        if (
+            not isinstance(runtime_binary, str)
+            or not os.path.isabs(runtime_binary)
+            or not re.fullmatch(r"[A-Za-z0-9_./+-]+", runtime_binary)
+        ):
+            raise RuntimeError(
+                "Node agent did not report a valid absolute LXD/Incus binary path."
+            )
+
+        _REMOTE_LXC_BIN_CACHE[node_id] = runtime_binary
+        logger.info(
+            f"[LXC] Node {node.get('name', node_id)} "
+            f"runtime={runtime}, binary={runtime_binary}"
+        )
+        return runtime_binary
+
     except Exception as e:
-        logger.debug(f"[LXC] remote binary detection skipped for node {node_id}: {e}")
-    _REMOTE_LXC_BIN_CACHE[node_id] = chosen
-    return chosen
+        logger.error(f"[LXC] Runtime detection failed for node {node_id}: {e}")
+        raise RuntimeError(
+            f"Cannot safely detect LXD/Incus runtime on node {node_id}: {e}"
+        ) from e
 
 
 async def execute_lxc(container_name: str, command: str, timeout=120, node_id: Optional[int] = None, operation_type: str = "general"):
