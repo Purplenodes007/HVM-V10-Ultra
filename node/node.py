@@ -5,6 +5,10 @@ import socket
 import shutil
 import shlex
 import subprocess
+import urllib.request
+import tempfile
+import datetime
+import sys
 from pathlib import Path
 from functools import wraps
 
@@ -152,6 +156,82 @@ def info():
             "incus"
         ]
     })
+
+
+@app.post("/api/update")
+@authenticated
+def update_agent():
+    """Safely update this Node Agent from the official HVM repository."""
+    source_url = (
+        "https://raw.githubusercontent.com/"
+        "Purplenodes007/HVM-V10-Ultra/main/node/node.py"
+    )
+    current_file = Path(__file__).resolve()
+    temp_file = None
+
+    try:
+        req = urllib.request.Request(
+            source_url,
+            headers={"User-Agent": "HVM-Node-Updater"}
+        )
+        with urllib.request.urlopen(req, timeout=30) as response:
+            source = response.read(5 * 1024 * 1024 + 1)
+
+        if not source or len(source) > 5 * 1024 * 1024:
+            raise RuntimeError("Downloaded source is empty or too large")
+
+        source_text = source.decode("utf-8")
+        compile(source_text, str(current_file), "exec")
+
+        backup_dir = Path("/var/backups/hvm-node")
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup_file = backup_dir / f"node.py-{stamp}.bak"
+        shutil.copy2(current_file, backup_file)
+
+        fd, temp_name = tempfile.mkstemp(
+            prefix=".node-update-",
+            suffix=".py",
+            dir=str(current_file.parent)
+        )
+        temp_file = Path(temp_name)
+
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(source)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        os.chmod(temp_file, current_file.stat().st_mode)
+        os.replace(temp_file, current_file)
+        temp_file = None
+
+        subprocess.Popen(
+            [
+                "/bin/bash", "-c",
+                "sleep 3; systemctl restart hvm-node"
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Node Agent updated; restart scheduled.",
+            "backup": str(backup_file)
+        }), 200
+
+    except Exception as exc:
+        if temp_file:
+            try:
+                temp_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return jsonify({
+            "success": False,
+            "error": str(exc)
+        }), 500
 
 @app.post("/api/execute")
 @authenticated
