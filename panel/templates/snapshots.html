@@ -1,0 +1,1169 @@
+{% extends "base.html" %}
+{% block title %}Snapshots: {{ vps.hostname or vps.container_name }} - {{ panel_name }}{% endblock %}
+{% block header_title %}Snapshots{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_list') }}" class="breadcrumb-item">My VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_detail', vps_id=vps.id) }}" class="breadcrumb-item">{{ vps.hostname or vps.container_name }}</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Snapshots</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+/* ═══════════════════════════════════════════════
+   CSS CUSTOM PROPERTIES — edit these to retheme
+   ═══════════════════════════════════════════════ */
+:root {
+    /* Brand accent */
+    --snap-accent:        var(--accent-primary);
+    --snap-accent-dark:   var(--accent-primary-hover);
+    --snap-accent-soft:   rgba(var(--accent-primary-rgb),  0.08);
+    --snap-accent-glow:   rgba(var(--accent-primary-rgb),  0.30);
+
+    /* Status colours */
+    --snap-green:         #10b981;
+    --snap-green-dark:    #059669;
+    --snap-green-glow:    rgba(16, 185, 129, 0.28);
+
+    --snap-red:           #ef4444;
+    --snap-red-dark:      #dc2626;
+    --snap-red-glow:      rgba(239, 68, 68, 0.28);
+
+    --snap-amber:         #f59e0b;
+    --snap-amber-soft:    rgba(245, 158, 11, 0.10);
+    --snap-amber-border:  rgba(245, 158, 11, 0.28);
+
+    /* Note banner */
+    --snap-note-bg:       #fefce8;
+    --snap-note-border:   #fde68a;
+    --snap-note-text:     #92400e;
+    --snap-note-icon:     #d97706;
+
+    /* Typography */
+    --snap-font:          'Inter', system-ui, -apple-system, sans-serif;
+    --snap-mono:          'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+    /* Radius */
+    --snap-radius-sm:     8px;
+    --snap-radius-md:     12px;
+    --snap-radius-lg:     16px;
+
+    /* Avatar gradient */
+    --snap-avatar-from:   var(--accent-primary);
+    --snap-avatar-to:     var(--accent-secondary);
+
+    /* Table row hover */
+    --snap-row-hover:     rgba(var(--accent-primary-rgb),  0.045);
+
+    /* Transition */
+    --snap-transition:    0.18s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── Font import ── */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+
+/* ═══════════════════════════════════════════════
+   NOTE BANNER (light yellow)
+   ═══════════════════════════════════════════════ */
+.snap-note {
+    display: flex;
+    gap: 0.8rem;
+    align-items: flex-start;
+    padding: 0.95rem 1.2rem;
+    background: var(--snap-note-bg);
+    border: 1.5px solid var(--snap-note-border);
+    border-radius: var(--snap-radius-md);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+    color: var(--snap-note-text);
+    box-shadow: 0 1px 4px rgba(245, 158, 11, 0.08);
+}
+.snap-note .note-icon {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--snap-amber-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+}
+.snap-note .note-icon i {
+    font-size: 0.75rem;
+    color: var(--snap-note-icon);
+}
+.snap-note strong { color: #78350f; }
+.snap-note code {
+    font-family: var(--snap-mono);
+    font-size: 0.8em;
+    background: rgba(245, 158, 11, 0.12);
+    padding: 0.05em 0.35em;
+    border-radius: 4px;
+    color: #92400e;
+}
+
+/* ═══════════════════════════════════════════════
+   PAGE HEADER CARD
+   ═══════════════════════════════════════════════ */
+.snap-header-card {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+    padding: 1.4rem 1.6rem;
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color);
+    border-radius: var(--snap-radius-lg);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+    position: relative;
+    overflow: hidden;
+}
+.snap-header-card::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: linear-gradient(180deg, var(--snap-avatar-from), var(--snap-avatar-to));
+    border-radius: 4px 0 0 4px;
+}
+.snap-avatar {
+    width: 60px; height: 60px;
+    border-radius: var(--snap-radius-md);
+    background: linear-gradient(135deg, var(--snap-avatar-from), var(--snap-avatar-to));
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 6px 18px var(--snap-accent-glow);
+}
+.snap-avatar i { font-size: 1.45rem; color: #fff; }
+
+.snap-header-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.25rem;
+    letter-spacing: -0.015em;
+    font-family: var(--snap-font);
+}
+.snap-header-meta {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    align-items: center;
+}
+.snap-header-meta .meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.snap-header-meta .meta-chip i { opacity: 0.5; font-size: 0.75rem; }
+
+.snap-header-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+/* ═══════════════════════════════════════════════
+   INFO BANNERS
+   ═══════════════════════════════════════════════ */
+.info-banner {
+    display: flex;
+    gap: 0.8rem;
+    align-items: flex-start;
+    padding: 1rem 1.2rem;
+    border-radius: var(--snap-radius-md);
+    font-size: 0.875rem;
+    margin-bottom: 1.5rem;
+    line-height: 1.6;
+}
+.info-banner .bi {
+    flex-shrink: 0;
+    margin-top: 2px;
+    font-size: 1rem;
+}
+.info-banner p { margin: 0; color: var(--text-secondary); }
+
+.info-banner.blue {
+    background: var(--snap-accent-soft);
+    border: 1px solid rgba(var(--accent-primary-rgb),  0.18);
+}
+.info-banner.blue .bi { color: var(--snap-accent); }
+
+.info-banner.red {
+    background: rgba(239, 68, 68, 0.07);
+    border: 1px solid rgba(239, 68, 68, 0.22);
+}
+.info-banner.red .bi { color: var(--snap-red); }
+
+.info-banner.amber {
+    background: var(--snap-amber-soft);
+    border: 1px solid var(--snap-amber-border);
+    margin-bottom: 0;
+}
+.info-banner.amber .bi { color: var(--snap-amber); }
+
+/* ═══════════════════════════════════════════════
+   SECTION CARDS
+   ═══════════════════════════════════════════════ */
+.snap-section {
+    background: var(--card-bg, #fff);
+    border: 1px solid var(--border-color);
+    border-radius: var(--snap-radius-lg);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    margin-bottom: 1.5rem;
+    overflow: hidden;
+}
+.snap-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.1rem 1.4rem;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-secondary, rgba(0,0,0,0.02));
+}
+.snap-section-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--snap-font);
+}
+.snap-section-title i { color: var(--snap-accent); font-size: 0.9rem; }
+.snap-section-body { padding: 1.4rem; }
+
+/* ═══════════════════════════════════════════════
+   SNAPSHOT TABLE
+   ═══════════════════════════════════════════════ */
+.snap-table { width: 100%; border-collapse: collapse; font-family: var(--snap-font); }
+.snap-table thead {
+    background: var(--bg-secondary, rgba(0,0,0,0.025));
+}
+.snap-table th {
+    padding: 0.8rem 1.2rem;
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border-bottom: 2px solid var(--border-color);
+}
+.snap-table td {
+    padding: 1.05rem 1.2rem;
+    border-bottom: 1px solid var(--border-color);
+    vertical-align: middle;
+}
+.snap-table tbody tr {
+    transition: background var(--snap-transition);
+}
+.snap-table tbody tr:hover { background: var(--snap-row-hover); }
+.snap-table tbody tr:last-child td { border-bottom: none; }
+
+/* Snapshot icon cell */
+.snap-name-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+}
+.snap-icon-wrap {
+    width: 38px; height: 38px;
+    border-radius: var(--snap-radius-sm);
+    background: var(--snap-accent-soft);
+    border: 1px solid rgba(var(--accent-primary-rgb),  0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.snap-icon-wrap i { color: var(--snap-accent); font-size: 0.85rem; }
+.snap-name {
+    font-family: var(--snap-mono);
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+}
+
+/* Date cell */
+.snap-date {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.855rem;
+    color: var(--text-secondary);
+}
+.snap-date i { opacity: 0.45; font-size: 0.78rem; }
+
+/* ═══════════════════════════════════════════════
+   ACTION BUTTONS
+   ═══════════════════════════════════════════════ */
+.snap-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+
+.btn-snap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 1rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    font-family: var(--snap-font);
+    border-radius: var(--snap-radius-sm);
+    border: none;
+    cursor: pointer;
+    transition: opacity var(--snap-transition), transform var(--snap-transition), box-shadow var(--snap-transition);
+    white-space: nowrap;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+}
+.btn-snap:hover:not(:disabled)  { opacity: 0.87; transform: translateY(-1px); }
+.btn-snap:active:not(:disabled) { transform: translateY(0); opacity: 1; }
+.btn-snap:disabled              { opacity: 0.45; cursor: not-allowed; }
+.btn-snap i                     { font-size: 0.78rem; }
+
+.btn-snap-restore {
+    background: linear-gradient(135deg, var(--snap-green), var(--snap-green-dark));
+    color: #fff;
+    box-shadow: 0 2px 8px var(--snap-green-glow);
+}
+.btn-snap-download {
+    background: linear-gradient(135deg, var(--snap-accent), var(--snap-accent-dark));
+    color: #fff;
+    box-shadow: 0 2px 8px var(--snap-accent-glow);
+}
+.btn-snap-delete {
+    background: linear-gradient(135deg, var(--snap-red), var(--snap-red-dark));
+    color: #fff;
+    box-shadow: 0 2px 8px var(--snap-red-glow);
+}
+
+/* ═══════════════════════════════════════════════
+   DOWNLOAD STATUS PANEL
+   ═══════════════════════════════════════════════ */
+.dl-panel {
+    display: none;
+    margin-top: 0.7rem;
+    padding: 0.85rem 1.1rem;
+    background: var(--snap-accent-soft);
+    border: 1px solid rgba(var(--accent-primary-rgb),  0.2);
+    border-radius: var(--snap-radius-md);
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    animation: slideDown 0.18s ease;
+}
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+.dl-panel.show { display: block; }
+.dl-panel-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.35rem;
+}
+.dl-panel-row:last-child { margin-bottom: 0; }
+.dl-panel-row i { color: var(--snap-accent); flex-shrink: 0; width: 14px; text-align: center; }
+.dl-note {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.5rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid rgba(var(--accent-primary-rgb),  0.12);
+}
+.dl-timer { font-weight: 700; color: var(--snap-accent); margin-left: 0.2rem; }
+
+/* Pipeline stages */
+.dl-stages { display: flex; gap: 0.4rem; margin-top: 0.55rem; flex-wrap: wrap; }
+.dl-stage {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 20px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    background: var(--bg-secondary, #f3f4f6);
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    transition: all var(--snap-transition);
+}
+.dl-stage.active {
+    background: rgba(var(--accent-primary-rgb),  0.12);
+    border-color: rgba(var(--accent-primary-rgb),  0.32);
+    color: var(--snap-accent);
+}
+.dl-stage.done {
+    background: rgba(16, 185, 129, 0.10);
+    border-color: rgba(16, 185, 129, 0.28);
+    color: var(--snap-green);
+}
+
+/* ═══════════════════════════════════════════════
+   EMPTY STATE
+   ═══════════════════════════════════════════════ */
+.snap-empty {
+    text-align: center;
+    padding: 4rem 1.5rem;
+    color: var(--text-muted);
+}
+.snap-empty-icon {
+    width: 76px; height: 76px;
+    background: var(--snap-accent-soft);
+    border: 2px solid rgba(var(--accent-primary-rgb),  0.14);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 1.4rem;
+}
+.snap-empty-icon i { font-size: 2rem; color: var(--snap-accent); opacity: 0.55; }
+.snap-empty h3 {
+    font-size: 1.1rem;
+    margin-bottom: 0.5rem;
+    color: var(--text-primary);
+    font-family: var(--snap-font);
+    font-weight: 700;
+}
+.snap-empty p {
+    font-size: 0.875rem;
+    margin-bottom: 1.75rem;
+    max-width: 340px;
+    margin-left: auto;
+    margin-right: auto;
+    line-height: 1.6;
+}
+
+/* ═══════════════════════════════════════════════
+   UPLOAD / DROP ZONE
+   ═══════════════════════════════════════════════ */
+.drop-zone {
+    border: 2px dashed var(--border-color);
+    border-radius: var(--snap-radius-md);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    color: var(--text-secondary);
+    transition: border-color var(--snap-transition), background var(--snap-transition);
+    cursor: pointer;
+}
+.drop-zone:hover,
+.drop-zone.dragover {
+    border-color: var(--snap-accent);
+    background: var(--snap-accent-soft);
+}
+.drop-zone.busy { opacity: 0.5; pointer-events: none; }
+
+.drop-zone-icon {
+    width: 60px; height: 60px;
+    border-radius: var(--snap-radius-md);
+    background: var(--snap-accent-soft);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 0.9rem;
+}
+.drop-zone-icon i { font-size: 1.6rem; color: var(--snap-accent); opacity: 0.7; }
+
+/* Upload progress */
+.upload-progress-bar-wrap {
+    height: 8px;
+    background: var(--border-color);
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 0.45rem 0;
+}
+.upload-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--snap-accent), var(--snap-avatar-to));
+    transition: width 0.22s ease;
+    border-radius: 6px;
+}
+#uploadProgress { display: none; margin-top: 1.1rem; }
+.upload-file-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.84rem;
+    margin-bottom: 0.3rem;
+}
+.upload-pct { font-weight: 700; color: var(--snap-accent); }
+
+/* ═══════════════════════════════════════════════
+   BADGE
+   ═══════════════════════════════════════════════ */
+.snap-count-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.55rem;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--snap-accent-soft);
+    color: var(--snap-accent);
+    border: 1px solid rgba(var(--accent-primary-rgb),  0.2);
+    margin-left: 0.5rem;
+}
+
+/* ═══════════════════════════════════════════════
+   MODAL
+   ═══════════════════════════════════════════════ */
+.snap-modal .modal-content {
+    max-width: 480px;
+    border-radius: var(--snap-radius-lg);
+    overflow: hidden;
+    border: none;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+}
+.snap-modal .modal-header {
+    padding: 1.3rem 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.snap-modal .modal-header h3 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-family: var(--snap-font);
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+.snap-modal .modal-header h3 .modal-icon {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: var(--snap-accent-soft);
+    display: flex; align-items: center; justify-content: center;
+}
+.snap-modal .modal-header h3 .modal-icon i { color: var(--snap-accent); font-size: 0.9rem; }
+.snap-modal .modal-body { padding: 1.5rem; }
+.snap-modal .modal-footer {
+    padding: 1.1rem 1.5rem;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.6rem;
+}
+.snap-modal .form-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 0.45rem;
+    display: block;
+}
+.snap-modal .form-label span {
+    color: var(--text-muted);
+    font-weight: 400;
+}
+.snap-modal .form-control {
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    font-size: 0.92rem;
+    border-radius: var(--snap-radius-sm);
+    border: 1.5px solid var(--border-color);
+    background: var(--card-bg, #fff);
+    color: var(--text-primary);
+    transition: border-color var(--snap-transition), box-shadow var(--snap-transition);
+    font-family: var(--snap-mono);
+    box-sizing: border-box;
+}
+.snap-modal .form-control:focus {
+    outline: none;
+    border-color: var(--snap-accent);
+    box-shadow: 0 0 0 3px var(--snap-accent-glow);
+}
+.form-hint {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 0.4rem;
+    display: block;
+}
+
+/* Utility */
+.btn-sm { padding: 0.45rem 0.9rem; font-size: 0.82rem; }
+</style>
+
+<!-- ══════════════ PAGE HEADER ══════════════ -->
+<div class="snap-header-card">
+    <div class="snap-avatar">
+        <i class="fas fa-camera"></i>
+    </div>
+    <div>
+        <div class="snap-header-title">
+            Snapshots &mdash; {{ vps.hostname or vps.container_name }}
+        </div>
+        <div class="snap-header-meta">
+            {% if node %}
+            <span class="meta-chip">
+                <i class="fas fa-server"></i>
+                {{ node.name }}{% if node.location %} &bull; {{ node.location }}{% endif %}
+            </span>
+            {% endif %}
+            <span class="meta-chip">
+                <i class="fas fa-box"></i>
+                {{ vps.container_name }}
+            </span>
+        </div>
+    </div>
+    <div class="snap-header-actions">
+        <a href="{{ url_for('vps_detail', vps_id=vps.id) }}" class="btn btn-outline btn-sm">
+            <i class="fas fa-arrow-left"></i> Back to VPS
+        </a>
+        <button class="btn btn-primary btn-sm" onclick="showCreateModal()">
+            <i class="fas fa-plus"></i> Create Snapshot
+        </button>
+    </div>
+</div>
+
+<!-- ══════════════ NOTE BANNER (light yellow) ══════════════ -->
+<div class="snap-note">
+    <div class="note-icon">
+        <i class="fas fa-sticky-note"></i>
+    </div>
+    <div>
+        <strong>Note:</strong>
+        Your VPS Snapshot captures the complete disk state of <code>{{ vps.hostname or vps.container_name }}</code> at the moment it is taken.
+        Snapshots are stored on the same node — for off-site safety, use <strong>Download</strong> to export a portable <code>.tar.gz</code> backup.
+        Restoring a snapshot <strong>discards all changes made after it was taken</strong>; this action cannot be undone.
+    </div>
+</div>
+
+<!-- ══════════════ INFO BANNER ══════════════ -->
+<div class="info-banner blue">
+    <i class="fas fa-info-circle bi"></i>
+    <p>
+        <strong style="color:var(--text-primary);">How snapshots work:</strong>
+        Snapshots save the current state of your VPS instantly. You can restore to any point at any time.
+        <strong style="color:#f59e0b;">All changes made after a snapshot are lost on restore.</strong>
+        Use <em>Download</em> to export a snapshot as a <code>.tar.gz</code> offline backup,
+        or <em>Upload</em> below to restore your VPS from a previously downloaded file.
+        <br><strong style="color:#f59e0b;">⚠ Download can take 5–15 minutes</strong> for large VPS — the server must
+        publish &amp; export the snapshot before your browser starts downloading. Please keep this page open.
+    </p>
+</div>
+
+{% if snapshot_error %}
+<div class="info-banner red">
+    <i class="fas fa-exclamation-circle bi"></i>
+    <p>Could not load snapshots: {{ snapshot_error }}</p>
+</div>
+{% endif %}
+
+<!-- ══════════════ SNAPSHOT LIST ══════════════ -->
+<div class="snap-section" style="margin-bottom:1.5rem;">
+    <div class="snap-section-header">
+        <div class="snap-section-title">
+            <i class="fas fa-layer-group"></i>
+            Snapshots
+            <span class="snap-count-badge">
+                {{ snapshots|length }}{% if max_snapshots %} / {{ max_snapshots }}{% endif %}
+            </span>
+        </div>
+        <button class="btn btn-sm btn-outline" onclick="location.reload()">
+            <i class="fas fa-sync-alt"></i> Refresh
+        </button>
+    </div>
+
+    {% if snapshots %}
+    <div style="overflow-x:auto;">
+        <table class="snap-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Taken At</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for snap in snapshots %}
+                <tr>
+                    <!-- Name -->
+                    <td>
+                        <div class="snap-name-cell">
+                            <div class="snap-icon-wrap">
+                                <i class="fas fa-camera"></i>
+                            </div>
+                            <div>
+                                <span class="snap-name">{{ snap.name }}</span>
+                                {% if snap.stateful %}
+                                <span class="badge badge-info" style="margin-left:.4rem;font-size:.65rem;vertical-align:middle;">stateful</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    <!-- Date -->
+                    <td>
+                        <div class="snap-date">
+                            <i class="fas fa-calendar-alt"></i>
+                            {{ snap.created_at_display or '—' }}
+                        </div>
+                    </td>
+                    <!-- Actions -->
+                    <td>
+                        <div class="snap-actions">
+                            <button class="btn-snap btn-snap-restore"
+                                    data-snap="{{ snap.name }}"
+                                    onclick="restoreSnapshot(this.dataset.snap)">
+                                <i class="fas fa-undo-alt"></i> Restore
+                            </button>
+
+                            {% if can_transfer %}
+                            <button class="btn-snap btn-snap-download"
+                                    id="dl-btn-{{ snap.name }}"
+                                    data-snap="{{ snap.name }}"
+                                    onclick="downloadSnapshot(this.dataset.snap)">
+                                <i class="fas fa-download"></i> Download
+                            </button>
+                            {% endif %}
+
+                            <button class="btn-snap btn-snap-delete"
+                                    data-snap="{{ snap.name }}"
+                                    onclick="deleteSnapshot(this.dataset.snap)">
+                                <i class="fas fa-trash-alt"></i> Delete
+                            </button>
+                        </div>
+
+                        <!-- Download status panel -->
+                        <div id="dl-panel-{{ snap.name }}" class="dl-panel">
+                            <div class="dl-panel-row">
+                                <i class="fas fa-spinner fa-spin"></i>
+                                <span id="dl-msg-{{ snap.name }}">Initializing…</span>
+                                <span class="dl-timer" id="dl-timer-{{ snap.name }}"></span>
+                            </div>
+                            <div class="dl-stages">
+                                <span class="dl-stage" id="dl-s1-{{ snap.name }}">
+                                    <i class="fas fa-circle-notch fa-spin" style="font-size:.6rem;"></i> Publishing
+                                </span>
+                                <span class="dl-stage" id="dl-s2-{{ snap.name }}">
+                                    <i class="fas fa-file-export" style="font-size:.6rem;"></i> Exporting
+                                </span>
+                                <span class="dl-stage" id="dl-s3-{{ snap.name }}">
+                                    <i class="fas fa-download" style="font-size:.6rem;"></i> Downloading
+                                </span>
+                            </div>
+                            <div class="dl-note">
+                                <i class="fas fa-info-circle" style="color:var(--snap-amber);margin-right:.3rem;"></i>
+                                Large VPS (10 GB+) can take <strong>10–20 minutes</strong> to prepare. Keep this page open.
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% else %}
+    <div class="snap-empty">
+        <div class="snap-empty-icon"><i class="fas fa-camera"></i></div>
+        <h3>No Snapshots Yet</h3>
+        <p>Create your first snapshot to save the current state of your VPS. Snapshots are instant and non-disruptive.</p>
+        <button class="btn btn-primary" onclick="showCreateModal()">
+            <i class="fas fa-plus"></i> Create First Snapshot
+        </button>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ══════════════ UPLOAD CARD ══════════════ -->
+<div class="snap-section">
+    <div class="snap-section-header">
+        <div class="snap-section-title">
+            <i class="fas fa-upload"></i>
+            Restore from Uploaded Snapshot
+        </div>
+    </div>
+    <div class="snap-section-body">
+
+        {% if can_transfer %}
+        <div id="dropZone" class="drop-zone" tabindex="0">
+            <div class="drop-zone-icon">
+                <i class="fas fa-cloud-upload-alt"></i>
+            </div>
+            <strong style="font-size:.95rem;color:var(--text-primary);">Drag &amp; drop a snapshot file here</strong>
+            <div style="margin:.4rem 0 1.1rem;font-size:.82rem;color:var(--text-muted);">
+                .tar.gz &nbsp;&bull;&nbsp; .tgz &nbsp;&bull;&nbsp; .tar.xz &nbsp;&bull;&nbsp; .tar &nbsp;&mdash;&nbsp; up to 10 GB
+            </div>
+            <button type="button" class="btn btn-outline" onclick="document.getElementById('fileInput').click()">
+                <i class="fas fa-folder-open"></i> Choose file
+            </button>
+            <input type="file" id="fileInput" accept=".tar.gz,.tgz,.tar.xz,.tar" style="display:none">
+        </div>
+
+        <div id="uploadProgress">
+            <div class="upload-file-row">
+                <span id="uploadFileName" style="font-family:var(--snap-mono);font-weight:600;font-size:.85rem;"></span>
+                <span id="uploadPercent" class="upload-pct">0%</span>
+            </div>
+            <div class="upload-progress-bar-wrap">
+                <div id="uploadBar" class="upload-progress-bar"></div>
+            </div>
+            <div id="uploadStatus" style="font-size:.78rem;color:var(--text-muted);margin-top:.3rem;"></div>
+        </div>
+
+        <div class="info-banner amber" style="margin-top:1.1rem;">
+            <i class="fas fa-exclamation-triangle bi"></i>
+            <p>
+                Restoring from an uploaded file <strong>replaces the entire VPS</strong> with the contents of the uploaded snapshot.
+                The file is validated before anything is changed, so an invalid file leaves your VPS untouched.
+            </p>
+        </div>
+
+        {% else %}
+        <div style="display:flex;align-items:center;gap:.7rem;padding:.5rem;color:var(--text-secondary);font-size:.9rem;">
+            <i class="fas fa-ban" style="color:var(--snap-amber);font-size:1.15rem;"></i>
+            {{ transfer_block_reason }}
+        </div>
+        {% endif %}
+
+    </div>
+</div>
+
+<!-- ══════════════ CREATE MODAL ══════════════ -->
+<div id="createSnapshotModal" class="modal snap-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>
+                <span class="modal-icon"><i class="fas fa-camera"></i></span>
+                Create Snapshot
+            </h3>
+            <button class="modal-close" onclick="hideModal('createSnapshotModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <label class="form-label" for="snapshotName">
+                Snapshot Name
+                <span>&nbsp;(optional — auto-generated if blank)</span>
+            </label>
+            <input type="text"
+                   id="snapshotName"
+                   class="form-control"
+                   placeholder="e.g. before-nginx-update"
+                   maxlength="63">
+            <span class="form-hint">Letters, numbers, hyphens and underscores only. Max 63 characters.</span>
+
+            <div class="info-banner amber" style="margin-top:1.1rem;">
+                <i class="fas fa-exclamation-triangle bi"></i>
+                <p>
+                    The VPS does <strong>not</strong> need to be stopped, but a live snapshot may capture
+                    an inconsistent disk state. For critical backups, stop the VPS first.
+                </p>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="hideModal('createSnapshotModal')">Cancel</button>
+            <button class="btn btn-primary" id="createSnapBtn" onclick="createSnapshot()">
+                <i class="fas fa-camera"></i> Create Snapshot
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════ SCRIPTS ══════════════ -->
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+const vpsId          = {{ vps.id }};
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024;
+const UPLOAD_EXTS      = ['.tar.gz', '.tgz', '.tar.xz', '.tar'];
+const NAME_RE          = /^[A-Za-z0-9][A-Za-z0-9_\-]{0,62}$/;
+
+/* ── Socket.IO ── */
+const socket = io({ transports: ['websocket', 'polling'] });
+socket.on('connect',       () => console.log('[snap] socket:', socket.id));
+socket.on('disconnect',    r  => console.warn('[snap] disconnected:', r));
+socket.on('connect_error', e  => console.error('[snap] connect_error:', e.message));
+
+function sio(event, payload) {
+    return new Promise((resolve, reject) => {
+        if (!socket.connected) {
+            reject(new Error('Not connected to server — please refresh the page'));
+            return;
+        }
+        const t = setTimeout(() => reject(new Error('Server did not respond in time (60 s)')), 60000);
+        socket.emit(event, Object.assign({ vps_id: vpsId }, payload || {}), res => {
+            clearTimeout(t);
+            resolve(res || { success: false, error: 'No response from server' });
+        });
+    });
+}
+
+/* ── Modal helpers ── */
+function showModal(id) { document.getElementById(id).classList.add('show'); }
+function hideModal(id) { document.getElementById(id).classList.remove('show'); }
+function showCreateModal() {
+    document.getElementById('snapshotName').value = '';
+    showModal('createSnapshotModal');
+    setTimeout(() => document.getElementById('snapshotName').focus(), 150);
+}
+
+/* ── Toast ── */
+function showToast(message, type = 'info') {
+    const colors = { success: '#10b981', error: '#ef4444', danger: '#ef4444', warning: '#f59e0b', info: '#6366f1' };
+    const icons  = { success: 'check-circle', error: 'exclamation-circle', danger: 'exclamation-circle', warning: 'exclamation-triangle', info: 'info-circle' };
+    const t  = document.createElement('div');
+    const ic = document.createElement('i');
+    const sp = document.createElement('span');
+    t.style.cssText  = 'position:fixed;top:20px;right:20px;padding:.85rem 1.3rem;background:var(--card-bg,#fff);border:1px solid var(--border-color);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:10000;max-width:400px;display:flex;align-items:center;gap:.7rem;animation:slideDown .18s ease;';
+    ic.className     = `fas fa-${icons[type] || 'info-circle'}`;
+    ic.style.cssText = `color:${colors[type] || colors.info};font-size:1.1rem;flex-shrink:0;`;
+    sp.style.cssText = 'font-size:.875rem;line-height:1.45;';
+    sp.textContent   = message;
+    t.append(ic, sp);
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 5000);
+}
+
+/* ── Create snapshot ── */
+async function createSnapshot() {
+    const name = document.getElementById('snapshotName').value.trim();
+    if (name && !NAME_RE.test(name)) {
+        showToast('Name may only contain letters, numbers, - and _', 'error'); return;
+    }
+    const btn = document.getElementById('createSnapBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating…';
+    try {
+        const res = await sio('snapshot:create', { name });
+        hideModal('createSnapshotModal');
+        if (res.success) {
+            showToast(res.message || 'Snapshot created!', 'success');
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showToast(res.error || 'Failed to create snapshot', 'error');
+        }
+    } catch(e) {
+        showToast(e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-camera"></i> Create Snapshot';
+    }
+}
+
+/* ── Restore ── */
+async function restoreSnapshot(name) {
+    if (!confirm(`Restore snapshot "${name}"?\n\n⚠ All changes made AFTER this snapshot will be permanently lost.`)) return;
+    showToast(`Restoring "${name}"… please wait`, 'info');
+    try {
+        const res = await sio('snapshot:restore', { name });
+        if (res.success) {
+            showToast(res.message || 'Restored!', 'success');
+            setTimeout(() => window.location.href = `/vps/${vpsId}/`, 2000);
+        } else {
+            showToast(res.error || 'Restore failed', 'error');
+        }
+    } catch(e) { showToast(e.message, 'error'); }
+}
+
+/* ── Delete ── */
+async function deleteSnapshot(name) {
+    if (!confirm(`Delete snapshot "${name}"?\n\nThis cannot be undone.`)) return;
+    try {
+        const res = await sio('snapshot:delete', { name });
+        if (res.success) {
+            showToast(res.message || 'Deleted!', 'success');
+            setTimeout(() => location.reload(), 800);
+        } else {
+            showToast(res.error || 'Delete failed', 'error');
+        }
+    } catch(e) { showToast(e.message, 'error'); }
+}
+
+/* ── Download (direct HTTP) ── */
+const _dlTimers  = {};
+const _dlSeconds = {};
+
+function _dlSetStage(name, stage) {
+    ['1','2','3'].forEach(n => {
+        const el = document.getElementById(`dl-s${n}-${name}`);
+        if (!el) return;
+        el.classList.remove('active', 'done');
+        const s = parseInt(n);
+        if (s < stage)  el.classList.add('done');
+        if (s === stage) el.classList.add('active');
+    });
+}
+function _dlMsg(name, msg) {
+    const el = document.getElementById(`dl-msg-${name}`);
+    if (el) el.textContent = msg;
+}
+function _dlStart(name) {
+    const btn   = document.getElementById(`dl-btn-${name}`);
+    const panel = document.getElementById(`dl-panel-${name}`);
+    if (btn)   { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Preparing…'; }
+    if (panel) panel.classList.add('show');
+    _dlSeconds[name] = 0;
+    _dlSetStage(name, 1);
+    _dlMsg(name, 'Publishing snapshot as image on server…');
+    _dlTimers[name] = setInterval(() => {
+        _dlSeconds[name]++;
+        const s  = _dlSeconds[name];
+        const el = document.getElementById(`dl-timer-${name}`);
+        if (el) el.textContent = `(${s}s)`;
+        if (s >= 5  && s < 60) { _dlSetStage(name, 2); _dlMsg(name, 'Exporting image to file… this can take several minutes for large VPS.'); }
+        if (s >= 60)           { _dlSetStage(name, 2); _dlMsg(name, `Still exporting… ${Math.floor(s/60)}m ${s%60}s elapsed. Large VPS (10 GB+) can take 10–20 min. Please wait.`); }
+    }, 1000);
+}
+function _dlDone(name, ok) {
+    clearInterval(_dlTimers[name]);
+    delete _dlTimers[name];
+    delete _dlSeconds[name];
+    const btn   = document.getElementById(`dl-btn-${name}`);
+    const panel = document.getElementById(`dl-panel-${name}`);
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-download"></i> Download'; }
+    if (ok) {
+        _dlSetStage(name, 3);
+        _dlMsg(name, 'File ready — browser download starting…');
+        setTimeout(() => { if (panel) panel.classList.remove('show'); }, 4000);
+    } else {
+        if (panel) panel.classList.remove('show');
+    }
+}
+
+function _fmtT(s){if(s==null)return '';s=Math.max(0,Math.round(s));var m=Math.floor(s/60);return m?(m+'m '+(s%60)+'s'):(s+'s');}
+function _dlBar(name){
+    var panel=document.getElementById('dl-panel-'+name); if(!panel) return null;
+    var w=panel.querySelector('.dl-live');
+    if(!w){
+        w=document.createElement('div'); w.className='dl-live';
+        w.innerHTML='<div style="height:10px;border-radius:99px;background:rgba(128,128,128,.25);overflow:hidden;margin:.55rem 0 .3rem"><div class="dl-fill" style="height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));transition:width .6s ease"></div></div><div class="dl-info" style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.76rem;color:var(--text-muted)"><b class="dl-pct" style="color:var(--text-primary)">0%</b><span class="dl-eta"></span></div>';
+        panel.querySelector('.dl-stages').insertAdjacentElement('beforebegin',w);
+    }
+    return w;
+}
+async function downloadSnapshot(name) {
+    if (_dlTimers[name]) return;
+    if (!confirm('Download snapshot "'+name+'"?\n\nThe server prepares the file first (live progress is shown). When it is ready the download starts automatically.')) return;
+    _dlStart(name);
+    clearInterval(_dlTimers[name]);
+    _dlTimers[name] = setInterval(function(){}, 3600000);
+    var w=_dlBar(name);
+    try {
+        var r = await fetch('/vps/'+vpsId+'/snapshots/'+encodeURIComponent(name)+'/prepare', {method:'POST', credentials:'same-origin'});
+        var j = await r.json();
+        if (!r.ok || !j.success) throw new Error(j.error || ('Server error '+r.status));
+        var job = j.job;
+        while (true) {
+            await new Promise(function(res){setTimeout(res,1000);});
+            var sr = await fetch('/vps/'+vpsId+'/snapshots/job/'+job+'/status', {credentials:'same-origin'});
+            var st = await sr.json();
+            if (!st.success) throw new Error(st.error || 'Lost track of the job');
+            if (st.stage === 'failed') throw new Error(st.message || 'Preparing failed');
+            _dlSetStage(name, st.stage === 'publish' ? 1 : (st.stage === 'export' ? 2 : 3));
+            _dlMsg(name, st.message);
+            w.querySelector('.dl-fill').style.width = Math.min(100, st.pct) + '%';
+            w.querySelector('.dl-pct').textContent = Math.floor(st.pct) + '%';
+            w.querySelector('.dl-eta').textContent = st.stage === 'ready' ? 'Done' :
+                (st.eta != null ? ('about '+_fmtT(st.eta)+' left') : 'estimating…') + ' · elapsed ' + _fmtT(st.elapsed);
+            var te = document.getElementById('dl-timer-'+name); if (te) te.textContent = '';
+            if (st.stage === 'ready') {
+                _dlSetStage(name, 3);
+                var a = document.createElement('a');
+                a.href = '/vps/'+vpsId+'/snapshots/job/'+job+'/file'; a.style.display='none';
+                document.body.appendChild(a); a.click(); setTimeout(function(){a.remove();}, 3000);
+                showToast('Snapshot is ready - download started', 'success');
+                break;
+            }
+        }
+        _dlDone(name, true);
+        setTimeout(function(){ if (w) w.remove(); }, 4200);
+    } catch(e) {
+        _dlDone(name, false);
+        if (w) w.remove();
+        showToast('Download failed: ' + e.message, 'error');
+    }
+}
+
+/* ── Upload ── */
+const dropZone  = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+function fmtSize(b) {
+    if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2) + ' GB';
+    if (b >= 1024 ** 2) return (b / 1024 ** 2).toFixed(1) + ' MB';
+    return Math.ceil(b / 1024) + ' KB';
+}
+
+function handleFile(file) {
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (!UPLOAD_EXTS.some(e => lower.endsWith(e))) {
+        showToast('Unsupported file. Use .tar.gz, .tgz, .tar.xz or .tar', 'error'); return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) { showToast('File is larger than 10 GB', 'error'); return; }
+    if (!confirm(`Restore this VPS from "${file.name}" (${fmtSize(file.size)})?\n\n⚠ The current VPS contents will be REPLACED.`)) return;
+    uploadFile(file);
+}
+
+function uploadFile(file) {
+    const box  = document.getElementById('uploadProgress');
+    const bar  = document.getElementById('uploadBar');
+    const pct  = document.getElementById('uploadPercent');
+    const stat = document.getElementById('uploadStatus');
+    document.getElementById('uploadFileName').textContent = file.name;
+    box.style.display = 'block';
+    if (dropZone) dropZone.classList.add('busy');
+    bar.style.width = '0%'; pct.textContent = '0%'; stat.textContent = 'Uploading…';
+
+    const fd  = new FormData(); fd.append('file', file);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/vps/${vpsId}/snapshots/upload`);
+
+    xhr.upload.onprogress = e => {
+        if (!e.lengthComputable) return;
+        const p = Math.round(e.loaded / e.total * 100);
+        bar.style.width = p + '%'; pct.textContent = p + '%';
+        stat.textContent = p >= 100 ? 'Upload complete, validating snapshot…' : `${fmtSize(e.loaded)} of ${fmtSize(e.total)}`;
+    };
+
+    const fail = msg => {
+        if (dropZone) dropZone.classList.remove('busy');
+        fileInput.value = '';
+        stat.textContent = msg;
+        showToast(msg, 'error');
+    };
+
+    xhr.onload = () => {
+        let data = null; try { data = JSON.parse(xhr.responseText); } catch(_) {}
+        if (xhr.status === 413) return fail('Server rejected file as too large (raise MAX_CONTENT_LENGTH or nginx client_max_body_size)');
+        if (data && data.success) {
+            showToast(data.message || 'Upload OK, restore started', 'success');
+            setTimeout(() => window.location.href = data.redirect || `/vps/${vpsId}/`, 1200);
+        } else {
+            fail((data && data.error) || `Upload failed (HTTP ${xhr.status})`);
+        }
+    };
+    xhr.onerror   = () => fail('Network error during upload');
+    xhr.onabort   = () => fail('Upload cancelled');
+    xhr.ontimeout = () => fail('Upload timed out');
+    xhr.send(fd);
+}
+
+if (dropZone) {
+    ['dragenter', 'dragover'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('dragover'); }));
+    dropZone.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+    if (fileInput) fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+}
+['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
+
+/* ── Keyboard / backdrop ── */
+window.addEventListener('click', e => {
+    if (e.target.classList.contains('modal')) e.target.classList.remove('show');
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal.show').forEach(m => m.classList.remove('show'));
+});
+const nameInput = document.getElementById('snapshotName');
+if (nameInput) nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') createSnapshot(); });
+</script>
+{% endblock %}

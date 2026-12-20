@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+
+{% block title %}Create Node - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Create New Node{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_nodes') }}" class="breadcrumb-item">Nodes</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Create Node</span>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.nc-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem}
+.nc-head h2{font-size:1.5rem;margin:0 0 .35rem;display:flex;align-items:center;gap:.6rem}
+.nc-head p{margin:0;color:var(--text-muted)}
+.nc-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin-bottom:1.5rem}
+.nc-type{position:relative;cursor:pointer;border:1.5px solid var(--border-color);background:var(--card-bg);border-radius:var(--border-radius);padding:1.15rem 1.2rem;display:flex;gap:.9rem;align-items:flex-start;transition:border-color .2s var(--ease),transform .2s var(--ease),box-shadow .2s var(--ease)}
+.nc-type:hover{transform:translateY(-2px);border-color:var(--border-light)}
+.nc-type input{position:absolute;opacity:0;pointer-events:none}
+.nc-type .ic{width:44px;height:44px;flex:0 0 44px;border-radius:12px;display:grid;place-items:center;font-size:1.15rem;background:rgba(var(--accent-primary-rgb),.12);color:var(--accent-primary)}
+.nc-type.pve .ic{background:rgba(229,112,0,.14);color:#f08a24}
+.nc-type.remote .ic{background:rgba(var(--accent-info-rgb),.13);color:var(--accent-info)}
+.nc-type h4{margin:0 0 .2rem;font-size:1rem}
+.nc-type p{margin:0;color:var(--text-muted);font-size:.82rem;line-height:1.45}
+.nc-type .tick{position:absolute;top:.8rem;right:.8rem;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--border-light);display:grid;place-items:center;font-size:.65rem;color:transparent}
+.nc-type.active{border-color:var(--accent-primary);box-shadow:0 0 0 4px rgba(var(--accent-primary-rgb),.12)}
+.nc-type.pve.active{border-color:#f08a24;box-shadow:0 0 0 4px rgba(240,138,36,.13)}
+.nc-type.active .tick{background:var(--accent-primary);border-color:var(--accent-primary);color:#fff}
+.nc-type.pve.active .tick{background:#f08a24;border-color:#f08a24}
+.nc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}
+.nc-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:1rem}
+.nc-steps{margin:.5rem 0 0 1.1rem;padding:0;font-size:.85rem;line-height:1.7;color:var(--text-secondary)}
+.nc-steps code{font-size:.8rem}
+.nc-secret{position:relative}
+.nc-secret button{position:absolute;right:.4rem;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--text-muted);cursor:pointer;padding:.4rem}
+.nc-test{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.nc-result{margin-top:1rem;border-radius:var(--border-radius-sm);padding:1rem;display:none;font-size:.88rem}
+.nc-result.ok{display:block;background:rgba(var(--accent-success-rgb),.08);border:1px solid rgba(var(--accent-success-rgb),.3)}
+.nc-result.err{display:block;background:rgba(var(--accent-danger-rgb),.08);border:1px solid rgba(var(--accent-danger-rgb),.3);color:var(--accent-danger)}
+.nc-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
+.nc-chip{font-size:.75rem;padding:.25rem .6rem;border-radius:999px;background:var(--bg-tertiary);border:1px solid var(--border-color)}
+.nc-chip .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:.35rem;background:var(--accent-success)}
+.nc-chip .dot.off{background:var(--accent-danger)}
+.nc-preview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.nc-preview div{padding:1rem;background:var(--bg-tertiary);border-radius:var(--border-radius-sm);text-align:center}
+.nc-preview small{display:block;color:var(--text-muted);margin-bottom:.35rem;font-size:.78rem}
+.nc-preview strong{font-size:1rem;word-break:break-word}
+.nc-actions{display:flex;gap:1rem;justify-content:flex-end;margin-top:1.5rem}
+.hidden{display:none!important}
+@media (max-width:900px){.nc-types{grid-template-columns:1fr}.nc-grid{grid-template-columns:1fr}.nc-preview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.nc-row{grid-template-columns:1fr}.nc-actions{flex-direction:column-reverse}.nc-actions .btn{width:100%;justify-content:center}.nc-head .btn{width:100%;justify-content:center}}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="nc-head">
+    <div>
+        <h2><i class="fas fa-network-wired"></i> Create New Node</h2>
+        <p>Add a local LXD host, a remote HVM node, or a Proxmox VE server / cluster.</p>
+    </div>
+    <a href="{{ url_for('admin_nodes') }}" class="btn btn-outline"><i class="fas fa-arrow-left"></i> Back to Nodes</a>
+</div>
+
+<form id="createNodeForm" autocomplete="off">
+    <!-- Node type -->
+    <div class="nc-types" role="radiogroup">
+        <label class="nc-type active" data-type="local">
+            <input type="radio" name="node_type" value="local" checked>
+            <span class="ic"><i class="fas fa-server"></i></span>
+            <span><h4>Local LXD</h4><p>LXC/LXD on this same server. No connection settings needed.</p></span>
+            <span class="tick"><i class="fas fa-check"></i></span>
+        </label>
+        <label class="nc-type remote" data-type="remote">
+            <input type="radio" name="node_type" value="remote">
+            <span class="ic"><i class="fas fa-satellite-dish"></i></span>
+            <span><h4>Remote HVM Node</h4><p>Another server running <code>node.py</code>, connected by URL + API key.</p></span>
+            <span class="tick"><i class="fas fa-check"></i></span>
+        </label>
+        <label class="nc-type pve" data-type="proxmox">
+            <input type="radio" name="node_type" value="proxmox">
+            <span class="ic"><i class="fas fa-cubes"></i></span>
+            <span><h4>Proxmox VE Cluster</h4><p>Connect by Proxmox IP + port and an API token. Creates LXC &amp; KVM VPS.</p></span>
+            <span class="tick"><i class="fas fa-check"></i></span>
+        </label>
+    </div>
+
+    <div class="nc-grid">
+        <!-- Basic -->
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><i class="fas fa-info-circle"></i> Basic Information</h3></div>
+            <div class="form-group">
+                <label class="form-label">Node Name <span style="color:var(--accent-danger);">*</span></label>
+                <input type="text" id="name" class="form-control" placeholder="e.g. pve-bd-01" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Location <span style="color:var(--accent-danger);">*</span></label>
+                <input type="text" id="location" class="form-control" placeholder="e.g. Dhaka, Bangladesh" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">VPS Capacity</label>
+                <input type="number" id="total_vps" class="form-control" value="50" min="1" max="1000">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Tags (comma-separated)</label>
+                <input type="text" id="tags" class="form-control" placeholder="production, nvme">
+            </div>
+        </div>
+
+        <!-- Connection -->
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><i class="fas fa-plug"></i> Connection Settings</h3></div>
+
+            <!-- Local -->
+            <div id="sec-local">
+                <div class="alert alert-success"><i class="fas fa-check-circle"></i>
+                    <span>Local node: the panel runs LXC commands directly on this server.</span></div>
+            </div>
+
+            <!-- Remote HVM -->
+            <div id="sec-remote" class="hidden">
+                <div class="form-group">
+                    <label class="form-label">Node URL <span style="color:var(--accent-danger);">*</span></label>
+                    <input type="text" id="url" class="form-control" placeholder="http://192.168.1.100:5000">
+                    <small style="color:var(--text-muted);">Full URL with http:// or https://</small>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" style="display:flex;align-items:center;gap:.5rem;">
+                        <input type="checkbox" id="verify_ssl" style="width:auto;margin:0;" checked> Verify SSL Certificate
+                    </label>
+                </div>
+                <div class="form-group nc-test">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="testNodeConnection()"><i class="fas fa-plug"></i> Test Connection</button>
+                    <span id="connectionStatus"></span>
+                </div>
+                <div class="alert alert-info"><i class="fas fa-info-circle"></i>
+                    <div><strong>Setup:</strong> deploy <code>node.py</code> on the remote server; an API key is generated after you save.</div></div>
+            </div>
+
+            <!-- Proxmox -->
+            <div id="sec-proxmox" class="hidden">
+                <div class="nc-row">
+                    <div class="form-group">
+                        <label class="form-label">Proxmox IP / Hostname <span style="color:var(--accent-danger);">*</span></label>
+                        <input type="text" id="pve_host" class="form-control" placeholder="203.0.113.10">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Port</label>
+                        <input type="number" id="pve_port" class="form-control" value="8006" min="1" max="65535">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">API Token ID <span style="color:var(--accent-danger);">*</span></label>
+                    <input type="text" id="pve_token_id" class="form-control" placeholder="root@pam!hvm">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">API Token Secret <span style="color:var(--accent-danger);">*</span></label>
+                    <div class="nc-secret">
+                        <input type="password" id="pve_token_secret" class="form-control" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="padding-right:2.5rem;">
+                        <button type="button" onclick="toggleSecret()" aria-label="Show secret"><i class="fas fa-eye" id="secretEye"></i></button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" style="display:flex;align-items:center;gap:.5rem;">
+                        <input type="checkbox" id="pve_verify_ssl" style="width:auto;margin:0;"> Verify SSL Certificate
+                    </label>
+                    <small style="color:var(--text-muted);">Leave off for Proxmox's default self-signed certificate.</small>
+                </div>
+                <div class="form-group nc-test">
+                    <button type="button" class="btn btn-primary btn-sm" id="pveTestBtn" onclick="testProxmox()"><i class="fas fa-bolt"></i> Test &amp; Load Cluster</button>
+                    <span id="pveStatus" style="font-size:.85rem;"></span>
+                </div>
+                <div class="nc-result" id="pveResult"></div>
+
+                <div id="pveDefaults" class="hidden" style="margin-top:1rem;">
+                    <div class="form-group">
+                        <label class="form-label">Proxmox Node</label>
+                        <select id="pve_node" class="form-control"></select>
+                        <small style="color:var(--text-muted);">Cluster member where new VPS are created.</small>
+                    </div>
+                    <div class="nc-row" style="grid-template-columns:1fr 1fr;">
+                        <div class="form-group">
+                            <label class="form-label">Default Disk Storage</label>
+                            <select id="pve_storage" class="form-control"></select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Default Bridge</label>
+                            <select id="pve_bridge" class="form-control"></select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top:.5rem;">
+                    <label class="form-label">HVM host agent URL <small style="color:var(--text-muted)">(optional, e.g. http://PROXMOX_IP:5000 — enables password change &amp; Files for Proxmox LXC without network routes)</small></label>
+                    <input type="text" id="pve_agent_url" class="form-control" placeholder="http://1.2.3.4:5000">
+                    <input type="text" id="pve_agent_key" class="form-control" style="margin-top:.4rem" placeholder="Agent API key">
+                </div>
+                <details style="margin-top:.5rem;">
+                    <summary style="cursor:pointer;color:var(--accent-primary);font-size:.88rem;">How do I create an API token?</summary>
+                    <ol class="nc-steps">
+                        <li>Proxmox web UI: <b>Datacenter &rarr; Permissions &rarr; API Tokens &rarr; Add</b></li>
+                        <li>User <code>root@pam</code>, Token ID <code>hvm</code>, untick <b>Privilege Separation</b></li>
+                        <li>Copy the secret (shown once) and paste it here</li>
+                        <li>Token ID = <code>root@pam!hvm</code></li>
+                        <li>Allow TCP port <code>8006</code> from this panel server in the firewall</li>
+                    </ol>
+                </details>
+            </div>
+        </div>
+    </div>
+
+    <!-- Network -->
+    <div class="card" style="margin-top:1.5rem;">
+        <div class="card-header"><h3 class="card-title"><i class="fas fa-network-wired"></i> Network Configuration</h3></div>
+        <div class="nc-grid">
+            <div class="form-group">
+                <label class="form-label">IP Addresses (comma-separated)</label>
+                <textarea id="ip_addresses" class="form-control" rows="3" placeholder="192.168.1.100, 192.168.1.101"></textarea>
+                <small style="color:var(--text-muted);">Public IPs available for VPS on this node</small>
+            </div>
+            <div class="form-group">
+                <label class="form-label">IP Aliases (comma-separated)</label>
+                <textarea id="ip_aliases" class="form-control" rows="3" placeholder="node1.example.com"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- Preview -->
+    <div class="card" style="margin-top:1.5rem;">
+        <div class="card-header"><h3 class="card-title"><i class="fas fa-eye"></i> Node Preview</h3></div>
+        <div class="nc-preview">
+            <div><small>Node Name</small><strong id="preview_name">-</strong></div>
+            <div><small>Location</small><strong id="preview_location">-</strong></div>
+            <div><small>Type</small><strong id="preview_type">Local LXD</strong></div>
+            <div><small>Capacity</small><strong><span id="preview_capacity">50</span> VPS</strong></div>
+        </div>
+    </div>
+
+    <div class="nc-actions">
+        <a href="{{ url_for('admin_nodes') }}" class="btn btn-outline"><i class="fas fa-times"></i> Cancel</a>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-plus"></i> Create Node</button>
+    </div>
+</form>
+
+<!-- Result Modal -->
+<div class="modal" id="apiKeyModal">
+    <div class="modal-content">
+        <div class="modal-header"><h3>Node Created Successfully</h3></div>
+        <div class="modal-body">
+            <div class="alert alert-success"><i class="fas fa-check-circle"></i><span id="createdMsg">Node has been created successfully!</span></div>
+            <div id="apiKeyDisplay" style="display:none;">
+                <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i><span>Save this API key - it will only be shown once!</span></div>
+                <div class="form-group">
+                    <label class="form-label">API Key</label>
+                    <div style="display:flex;gap:.5rem;">
+                        <input type="text" id="generatedApiKey" class="form-control" readonly>
+                        <button class="btn btn-outline" type="button" onclick="copyApiKey()"><i class="fas fa-copy"></i></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-primary" type="button" onclick="closeApiKeyModal()"><i class="fas fa-check"></i> Done</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let nodeType = 'local';
+const TYPE_LABEL = {local:'Local LXD', remote:'Remote HVM', proxmox:'Proxmox VE'};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+document.querySelectorAll('.nc-type').forEach(card => {
+    card.addEventListener('click', () => {
+        document.querySelectorAll('.nc-type').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        card.querySelector('input').checked = true;
+        nodeType = card.dataset.type;
+        ['local','remote','proxmox'].forEach(t => $('sec-' + t).classList.toggle('hidden', t !== nodeType));
+        updatePreview();
+    });
+});
+
+function toggleSecret() {
+    const i = $('pve_token_secret'); const show = i.type === 'password';
+    i.type = show ? 'text' : 'password';
+    $('secretEye').className = show ? 'fas fa-eye-slash' : 'fas fa-eye';
+}
+
+function pvePayload() {
+    return {
+        pve_host: $('pve_host').value.trim(),
+        pve_port: parseInt($('pve_port').value) || 8006,
+        pve_token_id: $('pve_token_id').value.trim(),
+        pve_token_secret: $('pve_token_secret').value.trim(),
+        verify_ssl: $('pve_verify_ssl').checked,
+        pve_node: $('pve_node').value || '',
+        pve_storage: $('pve_storage').value || '',
+        pve_bridge: $('pve_bridge').value || '',
+        pve_agent_url: $('pve_agent_url').value.trim(),
+        pve_agent_key: $('pve_agent_key').value.trim(),
+    };
+}
+
+async function safeJson(r) {
+    const t = await r.text();
+    try { return JSON.parse(t); } catch (e) { return {success:false, error:`Server error (HTTP ${r.status})`}; }
+}
+
+async function testProxmox() {
+    const p = pvePayload();
+    const st = $('pveStatus'), res = $('pveResult'), btn = $('pveTestBtn');
+    if (!p.pve_host || !p.pve_token_id || !p.pve_token_secret) {
+        st.innerHTML = '<span style="color:var(--accent-warning);"><i class="fas fa-exclamation-triangle"></i> Fill in IP, Token ID and Secret</span>';
+        return;
+    }
+    st.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Connecting...';
+    btn.disabled = true; res.className = 'nc-result';
+    try {
+        const r = await fetch('/admin/proxmox/test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...p, pve_node:''})});
+        const d = await safeJson(r);
+        if (!d.success) throw new Error(d.error || 'Connection failed');
+        st.innerHTML = '<span style="color:var(--accent-success);"><i class="fas fa-check-circle"></i> Connected</span>';
+        res.className = 'nc-result ok';
+        res.innerHTML = `<div><i class="fas fa-cubes" style="color:#f08a24;"></i> <b>Proxmox VE ${esc(d.version || '')}</b> &middot; ${d.nodes.length} node(s) in cluster</div>
+            <div class="nc-chips">${d.nodes.map(n => `<span class="nc-chip"><span class="dot ${n.status==='online'?'':'off'}"></span>${esc(n.node)} &middot; ${esc(n.maxcpu||0)} CPU &middot; ${esc(n.mem_gb)} GB</span>`).join('')}</div>`;
+        const fill = (id, items, cur) => { $(id).innerHTML = items.map(v => `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)}</option>`).join(''); };
+        fill('pve_node', d.nodes.map(n => n.node), (d.nodes.find(n => n.status === 'online') || {}).node);
+        fill('pve_storage', d.storages.length ? d.storages : ['local-lvm'], d.storages.includes('local-lvm') ? 'local-lvm' : d.storages[0]);
+        fill('pve_bridge', d.bridges.length ? d.bridges : ['vmbr0'], 'vmbr0');
+        $('pveDefaults').classList.remove('hidden');
+        if (!$('name').value && d.nodes[0]) { $('name').value = 'pve-' + d.nodes[0].node; updatePreview(); }
+        if (!$('ip_addresses').value) $('ip_addresses').value = p.pve_host;
+    } catch (e) {
+        st.innerHTML = '';
+        res.className = 'nc-result err';
+        res.innerHTML = `<i class="fas fa-times-circle"></i> ${esc(e.message)}`;
+    } finally { btn.disabled = false; }
+}
+
+async function testNodeConnection() {
+    const url = $('url').value.trim(), statusEl = $('connectionStatus');
+    if (!isValidNodeUrl(url)) { statusEl.innerHTML = '<span style="color:var(--accent-danger);"><i class="fas fa-times-circle"></i> Invalid URL</span>'; return; }
+    statusEl.innerHTML = '<span style="color:var(--accent-info);"><i class="fas fa-spinner fa-spin"></i> Testing...</span>';
+    try {
+        const r = await fetch('/admin/nodes/test-connection', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url, verify_ssl: $('verify_ssl').checked})});
+        const d = await safeJson(r);
+        statusEl.innerHTML = d.success
+            ? '<span style="color:var(--accent-success);"><i class="fas fa-check-circle"></i> Connection successful!</span>' + (d.node_info ? `<br><small style="color:var(--text-muted);">Node: ${esc(d.node_info.hostname || 'Unknown')} | Version: ${esc(d.node_info.version || 'Unknown')}</small>` : '')
+            : '<span style="color:var(--accent-danger);"><i class="fas fa-times-circle"></i> ' + esc(d.error || 'Connection failed') + '</span>';
+    } catch (e) { statusEl.innerHTML = '<span style="color:var(--accent-danger);">Network error: ' + esc(e.message) + '</span>'; }
+}
+
+function isValidNodeUrl(url) {
+    if (!url || url.length < 3) return false;
+    if (/^https?:\/\//.test(url)) { try { new URL(url); return true; } catch (e) { return false; } }
+    return /^[a-zA-Z0-9.-]+:\d+$/.test(url);
+}
+
+function updatePreview() {
+    $('preview_name').textContent = $('name').value || '-';
+    $('preview_location').textContent = $('location').value || '-';
+    $('preview_capacity').textContent = $('total_vps').value || '50';
+    $('preview_type').textContent = TYPE_LABEL[nodeType];
+}
+['name','location','total_vps'].forEach(id => $(id).addEventListener('input', updatePreview));
+
+$('createNodeForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const body = {
+        name: $('name').value.trim(), location: $('location').value.trim(),
+        total_vps: parseInt($('total_vps').value), tags: $('tags').value.trim(),
+        ip_addresses: $('ip_addresses').value.trim(), ip_aliases: $('ip_aliases').value.trim(),
+        node_type: nodeType === 'proxmox' ? 'proxmox' : 'lxd', url: '', verify_ssl: true,
+    };
+    if (!body.name || !body.location) { showToast('Please fill in name and location', 'warning'); return; }
+    if (!(body.total_vps >= 1 && body.total_vps <= 1000)) { showToast('VPS capacity must be between 1 and 1000', 'warning'); return; }
+    if (nodeType === 'remote') {
+        let url = $('url').value.trim();
+        if (!isValidNodeUrl(url)) { showToast('Invalid URL. Use http://IP:PORT', 'warning'); return; }
+        body.url = url.replace(/\/$/, ''); body.verify_ssl = $('verify_ssl').checked;
+    }
+    if (nodeType === 'proxmox') {
+        const p = pvePayload();
+        if (!p.pve_host || !p.pve_token_id || !p.pve_token_secret) { showToast('Proxmox IP, Token ID and Secret are required', 'warning'); return; }
+        Object.assign(body, p);
+    }
+    showLoading();
+    try {
+        const r = await fetch('/admin/nodes/create', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+        const d = await safeJson(r);
+        if (!d.success) { showToast(d.error || 'Failed to create node', 'danger'); return; }
+        if (d.api_key) { $('generatedApiKey').value = d.api_key; $('apiKeyDisplay').style.display = 'block'; }
+        if (d.node_type === 'proxmox') $('createdMsg').textContent = 'Proxmox node connected! You can now create VPS on it.';
+        showModal('apiKeyModal');
+    } catch (err) { showToast('Network error: ' + err.message, 'danger'); }
+    finally { hideLoading(); }
+});
+
+// Preselect type from ?type=proxmox / remote
+(() => { const t = new URLSearchParams(location.search).get('type');
+  const c = t && document.querySelector(`.nc-type[data-type="${t}"]`); if (c) c.click(); })();
+
+function copyApiKey() { const i = $('generatedApiKey'); i.select(); navigator.clipboard ? navigator.clipboard.writeText(i.value) : document.execCommand('copy'); showToast('API key copied', 'success'); }
+function closeApiKeyModal() { hideModal('apiKeyModal'); window.location.href = "{{ url_for('admin_nodes') }}"; }
+function showModal(id) { const m = $(id); if (m) { m.classList.add('active'); m.style.display = 'flex'; } }
+function hideModal(id) { const m = $(id); if (m) { m.classList.remove('active'); m.style.display = 'none'; } }
+</script>
+{% endblock %}

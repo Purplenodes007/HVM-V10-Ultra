@@ -1,0 +1,896 @@
+{% extends "base.html" %}
+
+{% block title %}Port Forwarding - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Port Forwarding{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Port Forwarding</span>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Premium Ports Page Styles */
+    :root {
+        --gradient-primary: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+        --gradient-success: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        --gradient-warning: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        --gradient-info: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    }
+
+    .ports-container {
+        animation: fadeIn 0.5s ease-in;
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Hero Header */
+    .ports-hero {
+        background: var(--gradient-primary);
+        border-radius: 20px;
+        padding: 2.5rem 2rem;
+        margin-bottom: 2rem;
+        color: white;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 15px 40px rgba(var(--accent-primary-rgb),  0.3);
+    }
+
+    .ports-hero::before {
+        content: '';
+        position: absolute;
+        top: -50%;
+        right: -10%;
+        width: 300px;
+        height: 300px;
+        background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+        border-radius: 50%;
+        animation: float 5s ease-in-out infinite;
+    }
+
+    @keyframes float {
+        0%, 100% { transform: translateY(0) rotate(0deg); }
+        50% { transform: translateY(-15px) rotate(3deg); }
+    }
+
+    .ports-hero-content {
+        position: relative;
+        z-index: 1;
+    }
+
+    .ports-hero h1 {
+        font-size: 2rem;
+        font-weight: 800;
+        margin-bottom: 0.5rem;
+    }
+
+    .ports-hero p {
+        opacity: 0.95;
+        font-size: 1.05rem;
+    }
+
+    /* Premium Stats */
+    .stats-grid-ports {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+        gap: 1.5rem;
+        margin-bottom: 2rem;
+    }
+
+    .stat-card-premium {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        padding: 1.75rem;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .stat-card-premium::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: var(--gradient);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    .stat-card-premium:hover {
+        transform: translateY(-6px);
+        box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+        border-color: transparent;
+    }
+
+    .stat-card-premium:hover::before {
+        opacity: 1;
+    }
+
+    .stat-icon-premium {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: var(--gradient);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 1rem;
+        box-shadow: 0 8px 16px rgba(0,0,0,0.2);
+    }
+
+    .stat-icon-premium i {
+        font-size: 1.5rem;
+        color: white;
+    }
+
+    .stat-value-premium {
+        font-size: 2.25rem;
+        font-weight: 800;
+        color: var(--text-primary);
+        line-height: 1;
+        margin-bottom: 0.5rem;
+    }
+
+    .stat-label-premium {
+        font-size: 0.875rem;
+        color: var(--text-muted);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    /* Add Port Form */
+    .add-port-card {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 20px;
+        padding: 2rem;
+        margin-bottom: 2rem;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    .form-header {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .form-header i {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: var(--gradient-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .form-header h3 {
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: var(--text-primary);
+    }
+
+    .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+        gap: 1.5rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .form-group-premium {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .form-label-premium {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin-bottom: 0.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .form-label-premium i {
+        color: var(--accent-primary);
+    }
+
+    .form-input-premium {
+        padding: 0.875rem 1rem;
+        border: 2px solid var(--border-color);
+        border-radius: 12px;
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        font-size: 0.95rem;
+        transition: all 0.3s ease;
+    }
+
+    .form-input-premium:focus {
+        border-color: var(--accent-primary);
+        box-shadow: 0 0 0 3px rgba(var(--accent-primary-rgb),  0.1);
+        outline: none;
+    }
+
+    .submit-btn-premium {
+        padding: 0.875rem 2rem;
+        border-radius: 12px;
+        background: var(--gradient-primary);
+        color: white;
+        font-weight: 700;
+        border: none;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .submit-btn-premium:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(var(--accent-primary-rgb),  0.4);
+    }
+
+    /* Ports Table */
+    .ports-table-card {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 20px;
+        overflow: hidden;
+    }
+
+    .table-header-premium {
+        padding: 2rem;
+        background: linear-gradient(135deg, rgba(var(--accent-primary-rgb),  0.05) 0%, rgba(var(--accent-primary-rgb),  0.05) 100%);
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .table-title-premium {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .table-title-premium i {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        background: var(--gradient-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .premium-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .premium-table thead th {
+        padding: 1.25rem 1.5rem;
+        text-align: left;
+        font-weight: 700;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: var(--text-muted);
+        background: rgba(var(--accent-primary-rgb),  0.03);
+        border-bottom: 2px solid var(--border-color);
+    }
+
+    .premium-table tbody tr {
+        transition: all 0.3s ease;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .premium-table tbody tr:hover {
+        background: rgba(var(--accent-primary-rgb),  0.05);
+        transform: scale(1.01);
+    }
+
+    .premium-table tbody td {
+        padding: 1.5rem 1.5rem;
+        vertical-align: middle;
+    }
+
+    .vps-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 1rem;
+        border-radius: 10px;
+        background: rgba(var(--accent-primary-rgb),  0.1);
+        font-weight: 600;
+    }
+
+    .vps-icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--gradient-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 0.75rem;
+    }
+
+    .port-badge {
+        padding: 0.5rem 1rem;
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 0.875rem;
+        background: rgba(59, 130, 246, 0.1);
+        color: #3b82f6;
+        border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    .address-box {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        background: linear-gradient(135deg, rgba(var(--accent-primary-rgb),  0.05) 0%, rgba(var(--accent-primary-rgb),  0.05) 100%);
+        border-radius: 10px;
+        font-family: 'Courier New', monospace;
+        font-weight: 600;
+        border: 1px solid rgba(var(--accent-primary-rgb),  0.1);
+    }
+
+    .copy-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: var(--gradient-primary);
+        border: none;
+        color: white;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .copy-btn:hover {
+        transform: scale(1.1);
+        box-shadow: 0 4px 12px rgba(var(--accent-primary-rgb),  0.4);
+    }
+
+    .protocol-badges {
+        display: flex;
+        gap: 0.5rem;
+    }
+
+    .protocol-badge {
+        padding: 0.375rem 0.75rem;
+        border-radius: 8px;
+        font-weight: 700;
+        font-size: 0.75rem;
+    }
+
+    .protocol-badge.tcp {
+        background: rgba(59, 130, 246, 0.1);
+        color: #3b82f6;
+        border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    .protocol-badge.udp {
+        background: rgba(16, 185, 129, 0.1);
+        color: #10b981;
+        border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .delete-btn-premium {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+        color: #ef4444;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .delete-btn-premium:hover {
+        background: #ef4444;
+        color: white;
+        transform: translateY(-2px);
+        box-shadow: 0 8px 16px rgba(239, 68, 68, 0.3);
+    }
+
+    /* Empty State */
+    .empty-state-premium {
+        text-align: center;
+        padding: 4rem 2rem;
+    }
+
+    .empty-icon-premium {
+        width: 100px;
+        height: 100px;
+        margin: 0 auto 1.5rem;
+        border-radius: 50%;
+        background: linear-gradient(135deg, rgba(var(--accent-primary-rgb),  0.1) 0%, rgba(var(--accent-primary-rgb),  0.1) 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        animation: float 3s ease-in-out infinite;
+    }
+
+    .empty-icon-premium i {
+        font-size: 2.5rem;
+        color: var(--text-muted);
+        opacity: 0.5;
+    }
+
+    .empty-state-premium h3 {
+        font-size: 1.5rem;
+        font-weight: 700;
+        margin-bottom: 0.5rem;
+        color: var(--text-primary);
+    }
+
+    .empty-state-premium p {
+        color: var(--text-muted);
+        margin-bottom: 0.5rem;
+    }
+
+    /* Mobile Responsive */
+    @media (max-width: 768px) {
+        .ports-hero {
+            padding: 2rem 1.5rem;
+        }
+
+        .ports-hero h1 {
+            font-size: 1.5rem;
+        }
+
+        .stats-grid-ports {
+            grid-template-columns: 1fr;
+        }
+
+        .form-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .premium-table {
+            display: block;
+            overflow-x: auto;
+        }
+
+        .premium-table thead {
+            display: none;
+        }
+
+        .premium-table tbody tr {
+            display: block;
+            margin-bottom: 1rem;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1rem;
+        }
+
+        .premium-table tbody td {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 0;
+            border: none;
+        }
+
+        .premium-table tbody td::before {
+            content: attr(data-label);
+            font-weight: 700;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ports-container">
+    <!-- Hero Header -->
+    <div class="ports-hero">
+        <div class="ports-hero-content">
+            <h1>Port Forwarding Management 🔌</h1>
+            <p>Configure and manage your port forwarding rules for all VPS instances</p>
+        </div>
+    </div>
+
+    <!-- Stats Grid -->
+    <div class="stats-grid-ports">
+        <div class="stat-card-premium" style="--gradient: var(--gradient-primary);">
+            <div class="stat-icon-premium">
+                <i class="fas fa-chart-pie"></i>
+            </div>
+            <div class="stat-value-premium">{{ allocated }}</div>
+            <div class="stat-label-premium">Allocated Ports</div>
+        </div>
+
+        <div class="stat-card-premium" style="--gradient: var(--gradient-success);">
+            <div class="stat-icon-premium">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <div class="stat-value-premium">{{ used }}</div>
+            <div class="stat-label-premium">Used Ports</div>
+        </div>
+
+        <div class="stat-card-premium" style="--gradient: {% if available > 0 %}var(--gradient-info){% else %}var(--gradient-warning){% endif %};">
+            <div class="stat-icon-premium">
+                <i class="fas fa-{% if available > 0 %}arrow-up{% else %}exclamation-circle{% endif %}"></i>
+            </div>
+            <div class="stat-value-premium">{{ available }}</div>
+            <div class="stat-label-premium">Available Ports</div>
+        </div>
+    </div>
+
+    <!-- Add Port Forward -->
+    {% if available > 0 and vps_list %}
+    <div class="add-port-card">
+        <div class="form-header">
+            <i class="fas fa-plus-circle"></i>
+            <h3>Add New Port Forward</h3>
+        </div>
+
+        <form onsubmit="addPortForward(event)">
+            <div class="form-grid">
+                <div class="form-group-premium">
+                    <label class="form-label-premium">
+                        <i class="fas fa-server"></i>
+                        <span>Select VPS</span>
+                    </label>
+                    <select class="form-input-premium" id="portVPS" required>
+                        <option value="">Choose a VPS...</option>
+                        {% for vps in vps_list %}
+                        <option value="{{ vps.id }}">{{ vps.hostname or vps.container_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group-premium">
+                    <label class="form-label-premium">
+                        <i class="fas fa-hashtag"></i>
+                        <span>VPS Port</span>
+                    </label>
+                    <input type="number" class="form-input-premium" id="portNumber" min="1" max="65535" placeholder="e.g., 80, 443, 22" required>
+                </div>
+
+                <div class="form-group-premium">
+                    <label class="form-label-premium">
+                        <i class="fas fa-network-wired"></i>
+                        <span>Protocol</span>
+                    </label>
+                    <select class="form-input-premium" id="portProtocol">
+                        <option value="tcp,udp">TCP + UDP (Both)</option>
+                        <option value="tcp">TCP Only</option>
+                        <option value="udp">UDP Only</option>
+                    </select>
+                </div>
+
+                <div class="form-group-premium">
+                    <label class="form-label-premium">
+                        <i class="fas fa-tag"></i>
+                        <span>Description (optional)</span>
+                    </label>
+                    <input type="text" class="form-input-premium" id="portDescription" placeholder="e.g., Web Server, SSH">
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end;">
+                <button type="submit" class="submit-btn-premium">
+                    <i class="fas fa-plug"></i>
+                    <span>Add Port Forward</span>
+                </button>
+            </div>
+        </form>
+    </div>
+    {% elif available == 0 %}
+    <div class="add-port-card">
+        <div style="text-align: center; padding: 2rem;">
+            <div style="width: 80px; height: 80px; margin: 0 auto 1rem; border-radius: 50%; background: rgba(245, 158, 11, 0.1); display: flex; align-items: center; justify-content: center;">
+                <i class="fas fa-exclamation-triangle" style="font-size: 2rem; color: #f59e0b;"></i>
+            </div>
+            <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">Port Quota Reached</h3>
+            <p style="color: var(--text-muted); margin-bottom: 1rem;">You have used all {{ allocated }} allocated ports. Contact an administrator to increase your quota.</p>
+        </div>
+    </div>
+    {% endif %}
+
+
+    {% if current_user.is_admin %}
+    <div class="add-port-card" id="bulkCard">
+        <div class="form-header">
+            <i class="fas fa-layer-group"></i>
+            <h3>Bulk Port Forward <span style="font-size:.7rem;font-weight:700;padding:.15rem .55rem;border-radius:999px;background:rgba(99,102,241,.15);color:#818cf8;margin-left:.5rem;">ADMIN</span></h3>
+        </div>
+        <p style="color:var(--text-muted);margin:-.25rem 0 1rem;font-size:.9rem;">Forward a whole range at once, e.g. 25565-25575 for Minecraft. Host ports that are already taken are skipped. Admin bulk ignores the user's port quota.</p>
+        <form onsubmit="bulkPortForward(event)">
+            <div class="form-grid">
+                <div class="form-group-premium">
+                    <label class="form-label-premium"><i class="fas fa-server"></i><span>Select VPS</span></label>
+                    <select class="form-input-premium" id="bulkVPS" required>
+                        <option value="">Choose a VPS...</option>
+                        {% for v in all_vps %}
+                        <option value="{{ v.id }}">{{ v.hostname or v.container_name }} (#{{ v.id }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group-premium">
+                    <label class="form-label-premium"><i class="fas fa-arrow-right"></i><span>VPS Port From</span></label>
+                    <input type="number" class="form-input-premium" id="bulkStart" min="1" max="65535" placeholder="25565" required>
+                </div>
+                <div class="form-group-premium">
+                    <label class="form-label-premium"><i class="fas fa-arrow-left"></i><span>VPS Port To</span></label>
+                    <input type="number" class="form-input-premium" id="bulkEnd" min="1" max="65535" placeholder="25575" required>
+                </div>
+                <div class="form-group-premium">
+                    <label class="form-label-premium"><i class="fas fa-door-open"></i><span>Host Port Start (optional)</span></label>
+                    <input type="number" class="form-input-premium" id="bulkHost" min="1" max="65535" placeholder="same as VPS port">
+                </div>
+                <div class="form-group-premium">
+                    <label class="form-label-premium"><i class="fas fa-network-wired"></i><span>Protocol</span></label>
+                    <select class="form-input-premium" id="bulkProto">
+                        <option value="tcp,udp">TCP + UDP (Both)</option>
+                        <option value="tcp">TCP Only</option>
+                        <option value="udp">UDP Only</option>
+                    </select>
+                </div>
+                <div class="form-group-premium">
+                    <label class="form-label-premium"><i class="fas fa-tag"></i><span>Description</span></label>
+                    <input type="text" class="form-input-premium" id="bulkDesc" placeholder="Minecraft">
+                </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+                <span id="bulkPreview" style="color:var(--text-muted);font-size:.85rem;"></span>
+                <button type="submit" class="submit-btn-premium"><i class="fas fa-layer-group"></i><span>Create Bulk Ports</span></button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+
+    <!-- Ports Table -->
+    <div class="ports-table-card">
+        <div class="table-header-premium">
+            <div class="table-title-premium">
+                <i class="fas fa-list"></i>
+                <span>Active Port Forwards</span>
+            </div>
+        </div>
+
+        {% if forwards %}
+        <table class="premium-table">
+            <thead>
+                <tr>
+                    <th>VPS</th>
+                    <th>VPS Port</th>
+                    <th>Public Address</th>
+                    <th>Protocol</th>
+                    <th>Description</th>
+                    <th>Hits</th>
+                    <th>Last Used</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for forward in forwards %}
+                <tr>
+                    <td data-label="VPS">
+                        <div class="vps-badge">
+                            <div class="vps-icon">
+                                <i class="fas fa-server"></i>
+                            </div>
+                            <span>{{ forward.vps_container }}</span>
+                        </div>
+                    </td>
+                    <td data-label="VPS Port">
+                        <span class="port-badge">{{ forward.vps_port }}</span>
+                    </td>
+                    <td data-label="Public Address">
+                        <div class="address-box">
+                            <span>{{ forward.display_ip }}:{{ forward.host_port }}</span>
+                            <button class="copy-btn" onclick="copyToClipboard('{{ forward.display_ip }}:{{ forward.host_port }}')" title="Copy to clipboard">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                    </td>
+                    <td data-label="Protocol">
+                        <div class="protocol-badges">
+                            {% if 'tcp' in forward.protocol and 'udp' in forward.protocol %}
+                                <span class="protocol-badge tcp">TCP</span>
+                                <span class="protocol-badge udp">UDP</span>
+                            {% elif 'tcp' in forward.protocol %}
+                                <span class="protocol-badge tcp">TCP</span>
+                            {% else %}
+                                <span class="protocol-badge udp">UDP</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td data-label="Description">
+                        <span style="color: var(--text-muted);">{{ forward.description or '-' }}</span>
+                    </td>
+                    <td data-label="Hits">
+                        <span style="font-weight: 600;">{{ forward.hits }}</span>
+                    </td>
+                    <td data-label="Last Used">
+                        <span style="font-size: 0.875rem; color: var(--text-muted);">
+                            {{ forward.last_used|relative_time if forward.last_used != forward.created_at else 'Never' }}
+                        </span>
+                    </td>
+                    <td data-label="Actions">
+                        <button class="delete-btn-premium" onclick="removePort({{ forward.id }})" title="Remove port forward">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state-premium">
+            <div class="empty-icon-premium">
+                <i class="fas fa-plug"></i>
+            </div>
+            <h3>No Port Forwards</h3>
+            <p>You haven't set up any port forwarding rules yet.</p>
+            {% if available > 0 and vps_list %}
+            <p style="color: var(--text-muted);">Use the form above to add your first port forward.</p>
+            {% elif available == 0 %}
+            <p style="color: var(--text-muted);">You have used all your allocated ports.</p>
+            {% else %}
+            <p style="color: var(--text-muted);">Create a VPS first to add port forwards.</p>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+
+    // Admin bulk port forward
+    function _bulkPreview() {
+        const a = +document.getElementById('bulkStart')?.value, b = +document.getElementById('bulkEnd')?.value;
+        const h = +document.getElementById('bulkHost')?.value || a, el = document.getElementById('bulkPreview');
+        if (!el) return;
+        el.textContent = (a && b && b >= a) ? `${b - a + 1} port(s): VPS ${a}-${b}  →  host ${h}-${h + b - a}` : '';
+    }
+    ['bulkStart','bulkEnd','bulkHost'].forEach(id => document.getElementById(id)?.addEventListener('input', _bulkPreview));
+    async function bulkPortForward(event) {
+        event.preventDefault();
+        const start = parseInt(document.getElementById('bulkStart').value);
+        const end = parseInt(document.getElementById('bulkEnd').value);
+        if (!start || !end || end < start) { showToast('Enter a valid port range', 'warning'); return; }
+        if (end - start + 1 > 500) { showToast('Maximum 500 ports at once', 'warning'); return; }
+        if (!confirm(`Create ${end - start + 1} port forward(s)?`)) return;
+        showLoading();
+        try {
+            const res = await fetch('/admin/ports/bulk', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    vps_id: parseInt(document.getElementById('bulkVPS').value),
+                    start_port: start, end_port: end,
+                    host_start: document.getElementById('bulkHost').value,
+                    protocol: document.getElementById('bulkProto').value,
+                    description: document.getElementById('bulkDesc').value
+                })
+            });
+            const r = await res.json();
+            showToast(r.message || r.error, r.success ? (r.skipped_count ? 'warning' : 'success') : 'danger');
+            if (r.success) setTimeout(() => location.reload(), 1800);
+        } catch (e) { showToast('Network error: ' + e.message, 'danger'); }
+        finally { hideLoading(); }
+    }
+
+    // Add port forward
+    async function addPortForward(event) {
+        event.preventDefault();
+
+        const vpsId = document.getElementById('portVPS').value;
+        const vpsPort = document.getElementById('portNumber').value;
+        const protocol = document.getElementById('portProtocol').value;
+        const description = document.getElementById('portDescription').value;
+
+        if (!vpsId) {
+            showToast('Please select a VPS', 'warning');
+            return;
+        }
+
+        if (!vpsPort || vpsPort < 1 || vpsPort > 65535) {
+            showToast('Please enter a valid port number (1-65535)', 'warning');
+            return;
+        }
+
+        showLoading();
+
+        try {
+            const response = await fetch('/ports/add', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    vps_id: parseInt(vpsId),
+                    vps_port: parseInt(vpsPort),
+                    protocol: protocol,
+                    description: description
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast(result.message, 'success');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error, 'danger');
+            }
+        } catch (error) {
+            console.error('Add port error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Remove port forward
+    async function removePort(forwardId) {
+        if (!confirm('Are you sure you want to remove this port forward? This action cannot be undone.')) {
+            return;
+        }
+
+        showLoading();
+
+        try {
+            const response = await fetch(`/ports/remove/${forwardId}`, {
+                method: 'POST'
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('Port forward removed successfully', 'success');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error, 'danger');
+            }
+        } catch (error) {
+            console.error('Remove port error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Copy to clipboard
+    function copyToClipboard(text) {
+        navigator.clipboard.writeText(text).then(() => {
+            showToast('Copied to clipboard: ' + text, 'success');
+        }).catch(() => {
+            showToast('Failed to copy to clipboard', 'danger');
+        });
+    }
+</script>
+{% endblock %}

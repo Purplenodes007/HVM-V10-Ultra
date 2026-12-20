@@ -1,0 +1,611 @@
+{% extends "base.html" %}
+
+{% block title %}Installing {{ vps.hostname or vps.container_name }} - {{ panel_name }}{% endblock %}
+{% block header_title %}VPS Installation{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_list') }}" class="breadcrumb-item">My VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">{{ vps.hostname or vps.container_name }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+    .installation-container { max-width:800px; margin:0 auto; padding:2rem 1rem; }
+    .installation-card {
+        background:var(--card-bg); border-radius:1rem; padding:3rem 2rem;
+        box-shadow:0 4px 20px rgba(0,0,0,.1); text-align:center;
+    }
+    .installation-icon {
+        width:120px; height:120px; margin:0 auto 2rem;
+        background:linear-gradient(135deg,var(--accent-primary),var(--accent-primary-hover));
+        border-radius:50%; display:flex; align-items:center; justify-content:center;
+        animation:pulse 2s ease-in-out infinite; position:relative; overflow:hidden;
+    }
+    .installation-icon.kvm-icon    { background:linear-gradient(135deg,#10b981,#059669); }
+    .installation-icon.kvm-vm-icon { background:linear-gradient(135deg,var(--accent-secondary),var(--accent-secondary)); }
+    .installation-icon::before {
+        content:''; position:absolute; top:50%; left:50%; width:100%; height:100%;
+        background:radial-gradient(circle,rgba(255,255,255,.3) 0%,transparent 70%);
+        transform:translate(-50%,-50%); animation:ripple 2s ease-out infinite;
+    }
+    .installation-icon i { font-size:3.5rem; color:white; position:relative; z-index:1; }
+    @keyframes pulse {
+        0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(59,130,246,.7);}
+        50%    {transform:scale(1.05);box-shadow:0 0 0 20px rgba(59,130,246,0);}
+    }
+    @keyframes ripple {
+        0%  {transform:translate(-50%,-50%) scale(0);opacity:1;}
+        100%{transform:translate(-50%,-50%) scale(2);opacity:0;}
+    }
+
+    .installation-title    { font-size:2rem; font-weight:700; margin-bottom:.5rem; color:var(--text-primary); }
+    .installation-subtitle { font-size:1.125rem; color:var(--text-secondary); margin-bottom:.5rem; }
+
+    /* VPS type + BIOS badges wrapper */
+    .badge-row {
+        display:flex; align-items:center; justify-content:center;
+        gap:.5rem; flex-wrap:wrap; margin-bottom:2rem;
+    }
+    .type-badge {
+        display:none; align-items:center; gap:.4rem;
+        padding:.3rem .9rem; border-radius:20px; font-size:.85rem; font-weight:600;
+    }
+    .type-badge.show { display:inline-flex; }
+    .type-badge.badge-lxc    { background:rgba(59,130,246,.12); color:#3b82f6; border:1px solid rgba(59,130,246,.25); }
+    .type-badge.badge-kvm    { background:rgba(16,185,129,.12); color:#10b981; border:1px solid rgba(16,185,129,.25); }
+    .type-badge.badge-kvm-vm { background:rgba(139,92,246,.12); color:var(--accent-secondary); border:1px solid rgba(139,92,246,.25); }
+    .type-badge.badge-bios   { background:rgba(234,88,12,.12);  color:#ea580c; border:1px solid rgba(234,88,12,.25); }
+
+    .progress-section { margin-bottom:2rem; }
+    .progress-bar-container {
+        width:100%; height:12px; background:var(--bg-tertiary);
+        border-radius:100px; overflow:hidden; margin-bottom:1rem; position:relative;
+    }
+    .progress-bar-fill {
+        height:100%;
+        background:linear-gradient(90deg,var(--accent-primary),var(--accent-success));
+        border-radius:100px; transition:width .5s ease; position:relative; overflow:hidden;
+    }
+    .progress-bar-fill.kvm-bar    { background:linear-gradient(90deg,#10b981,#059669); }
+    .progress-bar-fill.kvm-vm-bar { background:linear-gradient(90deg,var(--accent-secondary),var(--accent-secondary)); }
+    .progress-bar-fill.failed-bar { background:var(--accent-danger,#ef4444) !important; }
+    .progress-bar-fill::after {
+        content:''; position:absolute; top:0; left:0; right:0; bottom:0;
+        background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent);
+        animation:shimmer 2s infinite;
+    }
+    .progress-bar-fill.failed-bar::after { display:none; }
+    @keyframes shimmer{0%{transform:translateX(-100%);}100%{transform:translateX(100%);}}
+
+    .progress-percentage { font-size:2.5rem; font-weight:700; color:var(--accent-primary); margin-bottom:.5rem; }
+    .progress-percentage.kvm-pct    { color:#10b981; }
+    .progress-percentage.kvm-vm-pct { color:var(--accent-secondary); }
+    .progress-message { font-size:1rem; color:var(--text-secondary); min-height:1.5rem; }
+    .progress-message.failed { color:var(--accent-danger,#ef4444); font-weight:600; }
+
+    .installation-info {
+        margin-top:3rem; padding:1.5rem;
+        background:var(--bg-secondary); border-radius:.75rem; border:1px solid var(--border-color);
+    }
+    .info-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 200px), 1fr)); gap:1.5rem; text-align:left; }
+    .info-item { display:flex; flex-direction:column; gap:.25rem; }
+    .info-label { font-size:.875rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
+    .info-value { font-size:1rem; font-weight:600; color:var(--text-primary); }
+    #virt-type-item { display:none; }
+    #bios-info-item { display:none; }
+
+    .installation-steps {
+        margin-top:2rem; text-align:left; padding:1.5rem;
+        background:var(--bg-tertiary); border-radius:.75rem;
+    }
+    .step-title { font-size:1rem; font-weight:600; margin-bottom:1rem; color:var(--text-primary); }
+    .step-list  { list-style:none; padding:0; margin:0; }
+    .step-item  {
+        display:flex; align-items:center; gap:.75rem; padding:.5rem 0;
+        font-size:.875rem; color:var(--text-secondary); transition:color .3s ease;
+    }
+    .step-item.is-active { color:var(--text-primary); font-weight:600; }
+
+    /* hidden by default — shown via JS class on #step-list */
+    .kvm-step    { display:none; }
+    .kvm-vm-step { display:none; }
+    .bios-step   { display:none; }
+    .showing-kvm    .kvm-step    { display:flex; }
+    .showing-kvm-vm .kvm-vm-step { display:flex; }
+    .showing-bios   .bios-step   { display:flex; }
+
+    .step-icon {
+        width:26px; height:26px; border-radius:50%;
+        display:flex; align-items:center; justify-content:center;
+        font-size:.75rem; flex-shrink:0; transition:all .3s ease;
+    }
+    .step-icon.completed { background:var(--accent-success); color:white; box-shadow:0 0 0 3px rgba(16,185,129,.2); }
+    .step-icon.active    { background:transparent; border:none; }
+    .step-icon.pending   { background:var(--bg-secondary); border:2px solid var(--border-color); color:var(--text-muted); }
+    .kvm-step    .step-icon.completed { background:#10b981; box-shadow:0 0 0 3px rgba(16,185,129,.2); }
+    .kvm-vm-step .step-icon.completed { background:var(--accent-secondary); box-shadow:0 0 0 3px rgba(139,92,246,.2); }
+    .bios-step   .step-icon.completed { background:#ea580c; box-shadow:0 0 0 3px rgba(234,88,12,.2); }
+
+    .dot-spinner { width:26px; height:26px; position:relative; flex-shrink:0; }
+    .dot-spinner .dot {
+        position:absolute; width:5px; height:5px; border-radius:50%;
+        background:var(--accent-primary); top:50%; left:50%;
+        transform-origin:0 0; animation:dot-fade 1.2s linear infinite;
+        transform:rotate(var(--r,0deg)) translateX(9px);
+    }
+    .kvm-step    .dot-spinner .dot { background:#10b981; }
+    .kvm-vm-step .dot-spinner .dot { background:var(--accent-secondary); }
+    .bios-step   .dot-spinner .dot { background:#ea580c; }
+    .dot-spinner .dot:nth-child(1){--r:0deg;   animation-delay:0s;}
+    .dot-spinner .dot:nth-child(2){--r:45deg;  animation-delay:-1.05s;}
+    .dot-spinner .dot:nth-child(3){--r:90deg;  animation-delay:-0.9s;}
+    .dot-spinner .dot:nth-child(4){--r:135deg; animation-delay:-0.75s;}
+    .dot-spinner .dot:nth-child(5){--r:180deg; animation-delay:-0.6s;}
+    .dot-spinner .dot:nth-child(6){--r:225deg; animation-delay:-0.45s;}
+    .dot-spinner .dot:nth-child(7){--r:270deg; animation-delay:-0.3s;}
+    .dot-spinner .dot:nth-child(8){--r:315deg; animation-delay:-0.15s;}
+    @keyframes dot-fade {
+        0%,100%{opacity:.15;transform:rotate(var(--r,0deg)) translateX(9px) scale(.75);}
+        50%    {opacity:1;  transform:rotate(var(--r,0deg)) translateX(9px) scale(1.1);}
+    }
+
+    .completion-message, .failed-message {
+        display:none; margin-top:2rem; padding:1.5rem; border-radius:.75rem;
+    }
+    .completion-message {
+        background:linear-gradient(135deg,rgba(16,185,129,.1),rgba(5,150,105,.1));
+        border:2px solid var(--accent-success);
+    }
+    .failed-message { background:rgba(239,68,68,.06); border:2px solid var(--accent-danger,#ef4444); }
+    .completion-message.show,.failed-message.show { display:block; animation:slideIn .5s ease; }
+    @keyframes slideIn{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+
+    .completion-icon  { font-size:3rem; color:var(--accent-success); margin-bottom:1rem; }
+    .completion-title { font-size:1.5rem; font-weight:700; color:var(--accent-success); margin-bottom:.5rem; }
+    .completion-text  { color:var(--text-secondary); margin-bottom:1.5rem; }
+    .failed-icon  { font-size:3rem; color:var(--accent-danger,#ef4444); margin-bottom:1rem; }
+    .failed-title { font-size:1.5rem; font-weight:700; color:var(--accent-danger,#ef4444); margin-bottom:.5rem; }
+    .failed-text  { color:var(--text-secondary); margin-bottom:1rem; font-size:.9rem; }
+    .failed-error {
+        background:rgba(0,0,0,.05); border-radius:6px; padding:.75rem 1rem;
+        font-family:monospace; font-size:.82rem; color:var(--accent-danger,#ef4444);
+        text-align:left; word-break:break-all; margin-bottom:1rem;
+    }
+
+    /* smooth ring spinner: DOM only touched when step state changes, so it never restarts */
+    .ring-spin { width:24px; height:24px; border-radius:50%;
+        background:conic-gradient(from 0deg, transparent 0 20%, var(--accent-primary) 100%);
+        -webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+                mask:radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+        animation:ringspin .9s linear infinite; will-change:transform; }
+    @keyframes ringspin { to { transform:rotate(360deg); } }
+
+/* ── modern polish ── */
+.card,[class*="install-card"],[class*="progress-card"]{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:20px !important;box-shadow:0 24px 60px -28px rgba(var(--accent-primary-rgb,99,102,241),.55);}
+[class*="progress-bar"] > div,[class*="progress-fill"]{background:linear-gradient(90deg,var(--accent-primary,#6366f1),var(--accent-secondary,#8b5cf6),#22d3ee) !important;background-size:200% 100%;animation:hvmFlow 2.2s linear infinite;border-radius:999px;}
+@keyframes hvmFlow{to{background-position:-200% 0;}}
+@media (max-width:600px){.container,.install-container{padding:.75rem !important;}}
+
+@media (max-width:640px){
+  .installation-container{padding:.6rem .5rem !important;}
+  .installation-card{padding:1.4rem 1rem !important;border-radius:16px !important;}
+  .installation-icon{width:84px !important;height:84px !important;margin-bottom:1.2rem !important;}
+  .installation-title{font-size:1.4rem !important;line-height:1.25;}
+  .installation-subtitle{font-size:.95rem !important;}
+  .progress-percentage{font-size:2rem !important;}
+  .info-grid{grid-template-columns:1fr 1fr !important;gap:.9rem !important;}
+  .info-value{word-break:break-word;font-size:.92rem !important;}
+  .installation-info,.installation-steps{padding:1rem !important;}
+  .step-item{padding:.6rem .5rem !important;gap:.6rem !important;font-size:.9rem;}
+  .badge-row{flex-wrap:wrap;justify-content:center;gap:.4rem;}
+  .completion-message .btn,.failed-message .btn{width:100%;justify-content:center;}
+}
+</style>
+
+<div class="installation-container">
+    <div class="installation-card">
+
+        <div class="installation-icon" id="install-icon">
+            <i class="fas fa-cog fa-spin" id="install-icon-i"></i>
+        </div>
+
+        <h1 class="installation-title" id="install-title">Installing Your VPS</h1>
+        <p class="installation-subtitle">{{ vps.hostname or vps.container_name }}</p>
+
+        <!-- VPS type badge + BIOS badge পাশাপাশি -->
+        <div class="badge-row">
+            <span id="vps-type-badge" class="type-badge"></span>
+            <span id="bios-badge"     class="type-badge badge-bios">
+                <i class="fas fa-microchip"></i> Hardware Profile
+            </span>
+        </div>
+
+        <div class="progress-section">
+            <div class="progress-percentage" id="progress-percentage">0%</div>
+            <div class="progress-bar-container">
+                <div class="progress-bar-fill" id="progress-bar" style="width:0%;"></div>
+            </div>
+            <div class="progress-message" id="progress-message">Connecting...</div>
+        </div>
+
+        <div class="installation-info">
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="info-label">Container Name</span>
+                    <span class="info-value">{{ vps.container_name }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Operating System</span>
+                    <span class="info-value">{{ vps.os_version }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Resources</span>
+                    <span class="info-value">{{ vps.cpu }} CPU / {{ vps.ram }} RAM</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Storage</span>
+                    <span class="info-value">{{ vps.storage }}</span>
+                </div>
+                <div class="info-item" id="virt-type-item">
+                    <span class="info-label">Type</span>
+                    <span class="info-value" id="virt-type-value"></span>
+                </div>
+                <!-- BIOS info row — shown when bios_enabled detected -->
+                <div class="info-item" id="bios-info-item">
+                    <span class="info-label">Hardware Profile</span>
+                    <span class="info-value" style="color:#ea580c;">
+                        <i class="fas fa-microchip" style="margin-right:.3rem;"></i>
+                        <span id="bios-info-value">Custom BIOS</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="installation-steps">
+            <div class="step-title" id="steps-title">Installation Steps</div>
+
+            <ul class="step-list" id="step-list">
+
+                <li class="step-item" data-step="10">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label" id="step-init-label">Initializing container</span>
+                </li>
+
+                <li class="step-item" data-step="25">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label" id="step-cpu-label">Configuring CPU and RAM</span>
+                </li>
+
+                <li class="step-item" data-step="40">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Setting up disk storage</span>
+                </li>
+
+                <li class="step-item" data-step="55">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label" id="step-security-label">Applying security settings</span>
+                </li>
+
+                <li class="step-item" data-step="70">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label" id="step-start-label">Starting container</span>
+                </li>
+
+                <li class="step-item" data-step="80">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">{% if vps.ip_address %}Configuring network (eth1 IPv4){% else %}No public IPv4 — skipped{% endif %}</span>
+                </li>
+
+                <li class="step-item" data-step="85">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Applying permissions</span>
+                </li>
+
+                <li class="step-item" data-step="90">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Setting up SSH access</span>
+                </li>
+
+                <!-- KVM shared steps -->
+                <li class="step-item kvm-step" data-step="93">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">
+                        <i class="fas fa-microchip" style="color:#10b981;margin-right:.3rem;"></i>
+                        Enabling KVM virtualization
+                    </span>
+                </li>
+                <li class="step-item kvm-step" data-step="96">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">
+                        <i class="fas fa-redo" style="color:#10b981;margin-right:.3rem;"></i>
+                        Restarting container for KVM
+                    </span>
+                </li>
+
+                <!-- KVM VM step -->
+                <li class="step-item kvm-vm-step" data-step="96">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">
+                        <i class="fas fa-server" style="color:#8b5cf6;margin-right:.3rem;"></i>
+                        Virtual machine boot confirmed
+                    </span>
+                </li>
+
+                <!-- BIOS step — shown when bios_enabled detected from API -->
+                <li class="step-item bios-step" data-step="97">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">
+                        <i class="fas fa-microchip" style="color:#ea580c;margin-right:.3rem;"></i>
+                        Adding BIOS configuration
+                    </span>
+                </li>
+
+                <li class="step-item" data-step="100">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Finalizing installation</span>
+                </li>
+
+            </ul>
+        </div>
+
+        <div class="completion-message" id="completion-message">
+            <div class="completion-icon"><i class="fas fa-check-circle"></i></div>
+            <div class="completion-title">Installation Complete!</div>
+            <div class="completion-text" id="completion-text">
+                Your VPS is now ready to use. Redirecting to VPS details...
+            </div>
+        </div>
+
+        <div class="failed-message" id="failed-message">
+            <div class="failed-icon"><i class="fas fa-times-circle"></i></div>
+            <div class="failed-title">Installation Failed</div>
+            <div class="failed-text">An error occurred during installation. Error details:</div>
+            <div class="failed-error" id="failed-error-text">Unknown error</div>
+            <div class="failed-text">Redirecting to VPS list...</div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+/* ─────────────────────────────────────────────────────────────────────────────
+   STATE
+───────────────────────────────────────────────────────────────────────────── */
+let currentProgress = 0;
+let isCompleted     = false;
+let isFailed        = false;
+let vpsType         = null;   // 'lxc' | 'kvm' | 'kvm_vm' — set once
+let biosApplied     = false;  // true হলে BIOS badge + step দেখাবে
+
+const DOT_SPINNER = `<div class="ring-spin"></div>`;
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   applyBios — BIOS badge, info row, step দেখানো।
+   API এ bios_enabled=true থাকলে অথবা message এ "bios"/"hardware profile"
+   থাকলে trigger হয়।
+───────────────────────────────────────────────────────────────────────────── */
+function applyBios() {
+    if (biosApplied) return;
+    biosApplied = true;
+
+    document.getElementById('bios-badge').classList.add('show');
+    document.getElementById('bios-info-item').style.display = 'flex';
+    document.getElementById('step-list').classList.add('showing-bios');
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   applyVpsType — theme, icon, labels, step visibility।
+   Idempotent — vpsType set হওয়ার পরে আর চলে না।
+───────────────────────────────────────────────────────────────────────────── */
+function applyVpsType(rawType) {
+    if (vpsType !== null) return;
+
+    const type = String(rawType || 'lxc').trim().toLowerCase();
+    vpsType = type;
+
+    const stepList = document.getElementById('step-list');
+    const icon     = document.getElementById('install-icon');
+    const iconI    = document.getElementById('install-icon-i');
+    const title    = document.getElementById('install-title');
+    const badge    = document.getElementById('vps-type-badge');
+    const pctEl    = document.getElementById('progress-percentage');
+    const barEl    = document.getElementById('progress-bar');
+    const virtItem = document.getElementById('virt-type-item');
+    const virtVal  = document.getElementById('virt-type-value');
+
+    virtItem.style.display = 'flex';
+
+    if (type === 'kvm') {
+        icon.classList.add('kvm-icon');
+        iconI.className = 'fas fa-microchip fa-spin';
+        title.textContent = 'Installing KVM Container';
+
+        badge.innerHTML = '<i class="fas fa-microchip"></i> KVM — Shared Kernel';
+        badge.classList.add('show', 'badge-kvm');
+
+        pctEl.classList.add('kvm-pct');
+        barEl.classList.add('kvm-bar');
+
+        virtVal.innerHTML = '<i class="fas fa-microchip" style="color:#10b981;margin-right:.3rem;"></i>KVM (Shared Kernel)';
+        virtVal.style.color = '#10b981';
+
+        stepList.classList.add('showing-kvm');
+
+        document.getElementById('step-init-label').textContent     = 'Initializing container';
+        document.getElementById('step-security-label').textContent = 'Applying privileged security config';
+        document.getElementById('step-start-label').textContent    = 'Starting container';
+
+    } else if (type === 'kvm_vm' || type === 'kvm-vm' || type === 'kvmvm') {
+        vpsType = 'kvm_vm';
+
+        icon.classList.add('kvm-vm-icon');
+        iconI.className = 'fas fa-server fa-spin';
+        title.textContent = 'Launching KVM Virtual Machine';
+
+        badge.innerHTML = '<i class="fas fa-server"></i> KVM — Virtual Machine';
+        badge.classList.add('show', 'badge-kvm-vm');
+
+        pctEl.classList.add('kvm-vm-pct');
+        barEl.classList.add('kvm-vm-bar');
+
+        virtVal.innerHTML = '<i class="fas fa-server" style="color:#8b5cf6;margin-right:.3rem;"></i>KVM (Virtual Machine)';
+        virtVal.style.color = '#8b5cf6';
+
+        stepList.classList.add('showing-kvm-vm');
+
+        document.getElementById('step-init-label').textContent     = 'Launching VM (lxc launch --vm)';
+        document.getElementById('step-cpu-label').textContent      = 'Resources configured at launch';
+        document.getElementById('step-security-label').textContent = 'VM security handled by hypervisor';
+        document.getElementById('step-start-label').textContent    = 'Booting virtual machine kernel';
+        document.getElementById('steps-title').textContent         = 'Virtual Machine Setup Steps';
+        document.getElementById('completion-text').textContent     =
+            'Your KVM Virtual Machine is now ready! Redirecting to VPS details...';
+
+    } else {
+        vpsType = 'lxc';
+
+        badge.innerHTML = '<i class="fas fa-box"></i> LXC Container';
+        badge.classList.add('show', 'badge-lxc');
+
+        virtVal.innerHTML = '<i class="fas fa-box" style="color:#3b82f6;margin-right:.3rem;"></i>LXC Container';
+        virtVal.style.color = '#3b82f6';
+    }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   updateProgress — bar, percentage, message, step indicators আপডেট
+───────────────────────────────────────────────────────────────────────────── */
+function updateProgress(progress, message) {
+    currentProgress = progress;
+    const pct = Math.max(0, progress);
+
+    document.getElementById('progress-percentage').textContent = pct + '%';
+    document.getElementById('progress-bar').style.width        = pct + '%';
+    document.getElementById('progress-message').textContent    = message;
+
+    /* message দেখে BIOS detect করি */
+    if (!biosApplied && message) {
+        const m = message.toLowerCase();
+        if (m.includes('bios') || m.includes('hardware profile')) {
+            applyBios();
+        }
+    }
+
+    const visibleSteps = Array.from(document.querySelectorAll('.step-item')).filter(s =>
+        window.getComputedStyle(s).display !== 'none'
+    );
+
+    visibleSteps.sort((a, b) =>
+        parseInt(a.dataset.step, 10) - parseInt(b.dataset.step, 10)
+    );
+
+    let activeFound = false;
+
+    visibleSteps.forEach(step => {
+        const threshold = parseInt(step.dataset.step, 10);
+        const iconEl    = step.querySelector('.step-icon');
+
+        if (progress >= threshold) {
+            step.classList.remove('is-active');
+            iconEl.dataset.st = 'c'; iconEl.className = 'step-icon completed';
+            iconEl.innerHTML = '<i class="fas fa-check"></i>';
+        } else if (!activeFound) {
+            activeFound = true;
+            step.classList.add('is-active');
+            if (iconEl.dataset.st !== 'a') { iconEl.dataset.st = 'a'; iconEl.className = 'step-icon active'; iconEl.innerHTML = DOT_SPINNER; }
+        } else {
+            step.classList.remove('is-active');
+            iconEl.dataset.st = 'p'; iconEl.className = 'step-icon pending';
+            iconEl.innerHTML = '<i class="fas fa-circle" style="font-size:6px;"></i>';
+        }
+    });
+
+    if (progress >= 100 && !isCompleted && !isFailed) {
+        isCompleted = true;
+        document.getElementById('completion-message').classList.add('show');
+        setTimeout(() => {
+            window.location.href = '{{ url_for("vps_detail", vps_id=vps.id) }}';
+        }, 3000);
+    }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   showFailed — failure state দেখাও এবং redirect করো
+───────────────────────────────────────────────────────────────────────────── */
+function showFailed(errorMsg) {
+    if (isFailed) return;
+    isFailed = true;
+
+    document.getElementById('progress-bar').classList.add('failed-bar');
+    document.getElementById('progress-message').classList.add('failed');
+    document.getElementById('failed-error-text').textContent = errorMsg || 'Unknown error occurred';
+    document.getElementById('failed-message').classList.add('show');
+    setTimeout(() => {
+        window.location.href = '{{ url_for("vps_list") }}';
+    }, 6000);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   checkProgress — polling loop
+───────────────────────────────────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', function(){ applyVpsType('{{ vps_type }}'); });
+function checkProgress() {
+    fetch('{{ url_for("vps_installation_progress", vps_id=vps.id) }}')
+        .then(r => r.json())
+        .then(data => {
+            if (!data.success) {
+                setTimeout(checkProgress, 3000);
+                return;
+            }
+
+            /* VPS type একবারই apply হয় */
+            if (vpsType === null) {
+                applyVpsType(data.vps_type);
+            } else if (data.vps_type && data.vps_type !== vpsType && !sessionStorage.getItem('typeFix{{ vps.id }}')) {
+                sessionStorage.setItem('typeFix{{ vps.id }}', '1'); location.reload(); return;
+            }
+
+            /* BIOS detect — API এ bios_enabled flag থাকলে শুরু থেকেই দেখাই */
+            if (!biosApplied && (
+                data.bios_enabled === true ||
+                data.bios_enabled === 'true' ||
+                data.bios_enabled === 1 ||
+                (data.message && (
+                    data.message.toLowerCase().includes('hardware profile') ||
+                    data.message.toLowerCase().includes('bios')
+                ))
+            )) {
+                applyBios();
+            }
+
+            if (data.status === 'failed') {
+                updateProgress(data.progress || 0, data.message || 'Installation failed');
+                showFailed(data.message);
+                return;
+            }
+
+            updateProgress(data.progress, data.message);
+
+            if (!data.completed || data.status === 'installing') {
+                setTimeout(checkProgress, 2000);
+            }
+        })
+        .catch(err => {
+            console.error('Error checking progress:', err);
+            setTimeout(checkProgress, 3000);
+        });
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Init
+───────────────────────────────────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', () => {
+    checkProgress();
+});
+</script>
+{% endblock %}

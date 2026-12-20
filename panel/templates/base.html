@@ -1,0 +1,1717 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    {% block viewport %}<meta name="viewport" id="vp" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
+    <script>
+        /* VPS detail page on phones: lay out wide (766px) and fit to screen = compact classic view; pinch-zoom still works */
+        (function () {
+            try {
+                if (Math.min(screen.width, screen.height) < 600 && /^\/vps\/\d+(\/files)?\/?$/.test(location.pathname)) {
+                    document.getElementById('vp').setAttribute('content', 'width=766, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover');
+                }
+            } catch (e) {}
+        })();
+    </script>{% endblock %}
+    <meta name="color-scheme" content="dark light">
+    <title>{% block title %}{{ panel_name }}{% endblock %}</title>
+
+    <!-- Button / accent colour (chosen in Profile) - applied before paint -->
+    <script>
+        (function () {
+            var KEY = 'accent_{{ current_user.id if current_user.is_authenticated else 0 }}';
+            function hex2rgb(h) { h = h.replace('#', ''); if (h.length === 3) h = h.replace(/(.)/g, '$1$1'); var n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+            function rgb2hsl(r, g, b) { r /= 255; g /= 255; b /= 255; var mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2;
+                if (mx !== mn) { var d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn);
+                    h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; } return [h * 360, s, l]; }
+            function hsl2hex(h, s, l) { h = ((h % 360) + 360) % 360 / 360; function f(p, q, t) { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1/6) return p + (q - p) * 6 * t; if (t < 1/2) return q; if (t < 2/3) return p + (q - p) * (2/3 - t) * 6; return p; }
+                var q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, r = f(p, q, h + 1/3), g = f(p, q, h), b = f(p, q, h - 1/3);
+                return '#' + [r, g, b].map(function (x) { return ('0' + Math.round(x * 255).toString(16)).slice(-2); }).join(''); }
+            window.applyAccentColor = function (hex) {
+                var st = document.documentElement.style;
+                var props = ['--accent-primary-rgb', '--accent-primary-hover', '--accent-secondary', '--accent-light', '--input-focus'];
+                if (!hex) { props.forEach(function (p) { st.removeProperty(p); }); return; }
+                var rgb = hex2rgb(hex), hsl = rgb2hsl(rgb[0], rgb[1], rgb[2]);
+                st.setProperty('--accent-primary-rgb', rgb.join(', '));
+                st.setProperty('--accent-primary-hover', hsl2hex(hsl[0], hsl[1], Math.max(.2, hsl[2] - .08)));
+                st.setProperty('--accent-secondary', hsl2hex(hsl[0] + 28, Math.min(1, hsl[1] + .05), Math.min(.7, hsl[2] + .04)));
+                st.setProperty('--accent-light', hsl2hex(hsl[0], hsl[1], Math.min(.8, hsl[2] + .15)));
+                st.setProperty('--input-focus', hex);
+            };
+            window.saveAccentColor = function (hex) { try { if (hex) localStorage.setItem(KEY, hex); else localStorage.removeItem(KEY); } catch (e) {} window.applyAccentColor(hex); };
+            window.getAccentColor = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
+            var saved = window.getAccentColor();
+            if (/^#[0-9a-f]{6}$/i.test(saved)) window.applyAccentColor(saved);
+        })();
+    </script>
+
+    <!-- Apply saved theme before paint (prevents flash) -->
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('theme');
+                if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+            } catch (e) {}
+        })();
+    </script>
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/x-icon" href="{{ asset_url('favicon', '/static/img/favicon.ico') }}">
+    <link rel="apple-touch-icon" href="{{ asset_url('header_icon', '/static/img/logo.png') }}">
+
+    <!-- Open connections to the CDNs early -->
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <!-- Font Awesome 6 (Free) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Google Fonts: non-blocking (text shows immediately, font swaps in) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"></noscript>
+
+    <!-- Chart.js: deferred so it never blocks page rendering.
+         It runs after the HTML is parsed and before DOMContentLoaded,
+         so page scripts must use Chart inside DOMContentLoaded (or later). -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
+
+    <style>
+        /* ===== THEME VARIABLES ===== */
+        :root {
+            --sidebar-width: 268px;
+            --header-height: 68px;
+            --border-radius: 14px;
+            --border-radius-sm: 10px;
+            --border-radius-lg: 20px;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            --ease: cubic-bezier(.2, .8, .2, 1);
+
+            --accent-primary-rgb: 99, 102, 241;
+            --accent-success-rgb: 16, 185, 129;
+            --accent-warning-rgb: 245, 158, 11;
+            --accent-danger-rgb: 239, 68, 68;
+            --accent-info-rgb: 56, 189, 248;
+
+            --accent-primary: rgb(var(--accent-primary-rgb));
+            --accent-success: rgb(var(--accent-success-rgb));
+            --accent-warning: rgb(var(--accent-warning-rgb));
+            --accent-danger: rgb(var(--accent-danger-rgb));
+            --accent-info: rgb(var(--accent-info-rgb));
+            --accent-secondary: #8b5cf6;
+            --accent-light: #818cf8;
+            --accent-gradient: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+        }
+
+        :root[data-theme="dark"] {
+            --bg-primary: #07090e;
+            --bg-secondary: #0f1218;
+            --bg-tertiary: #171b24;
+            --bg-elevated: #1c212c;
+            --bg-inset: #0a0d13;
+
+            --text-primary: #e8edf5;
+            --text-secondary: #a4adbd;
+            --text-muted: #6f7a8c;
+            --text-inverse: #07090e;
+
+            --border-color: rgba(148, 163, 184, .14);
+            --border-light: rgba(148, 163, 184, .22);
+
+            --accent-primary-hover: #4f46e5;
+            --accent-success-hover: #059669;
+            --accent-warning-hover: #d97706;
+            --accent-danger-hover: #dc2626;
+
+            --card-bg: #0f1218;
+            --card-border: rgba(148, 163, 184, .14);
+            --card-shadow: 0 10px 30px -12px rgba(0, 0, 0, .6);
+            --shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, .7);
+
+            --input-bg: #171b24;
+            --input-border: rgba(148, 163, 184, .18);
+            --input-focus: var(--accent-primary);
+            --input-placeholder: #667085;
+
+            --hover-bg: rgba(148, 163, 184, .1);
+            --active-bg: rgba(148, 163, 184, .16);
+
+            --glass-bg: rgba(15, 18, 24, .72);
+            --glass-border: rgba(148, 163, 184, .14);
+            --glow-1: rgba(var(--accent-primary-rgb), .16);
+            --glow-2: rgba(139, 92, 246, .1);
+        }
+
+        :root[data-theme="light"] {
+            --bg-primary: #f3f5fa;
+            --bg-secondary: #ffffff;
+            --bg-tertiary: #eef1f7;
+            --bg-elevated: #ffffff;
+            --bg-inset: #e9edf5;
+
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #8392a5;
+            --text-inverse: #ffffff;
+
+            --border-color: rgba(15, 23, 42, .1);
+            --border-light: rgba(15, 23, 42, .16);
+
+            --accent-primary-hover: #4f46e5;
+            --accent-success-hover: #059669;
+            --accent-warning-hover: #d97706;
+            --accent-danger-hover: #dc2626;
+
+            --card-bg: #ffffff;
+            --card-border: rgba(15, 23, 42, .08);
+            --card-shadow: 0 10px 30px -14px rgba(15, 23, 42, .18);
+            --shadow-lg: 0 30px 80px -24px rgba(15, 23, 42, .3);
+
+            --input-bg: #f6f8fc;
+            --input-border: rgba(15, 23, 42, .14);
+            --input-focus: var(--accent-primary);
+            --input-placeholder: #94a3b8;
+
+            --hover-bg: rgba(15, 23, 42, .05);
+            --active-bg: rgba(15, 23, 42, .09);
+
+            --glass-bg: rgba(255, 255, 255, .78);
+            --glass-border: rgba(15, 23, 42, .08);
+            --glow-1: rgba(var(--accent-primary-rgb), .1);
+            --glow-2: rgba(139, 92, 246, .07);
+        }
+
+        /* ===== RESET & BASE ===== */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.55;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+            transition: background-color .25s ease, color .25s ease;
+        }
+        /* Ambient glow */
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: -2;
+            pointer-events: none;
+            background:
+                radial-gradient(60rem 40rem at 85% -10%, var(--glow-1), transparent 60%),
+                radial-gradient(50rem 36rem at -10% 110%, var(--glow-2), transparent 60%);
+        }
+        button, a, [role="button"] { touch-action: manipulation; }
+        a { color: inherit; }
+        :focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+        ::selection { background: rgba(var(--accent-primary-rgb), .35); }
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); background-clip: padding-box; border: 2px solid transparent; }
+        ::-webkit-scrollbar-track { background: transparent; }
+
+        /* ===== VIDEO BACKGROUND ===== */
+        .bg-video {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            object-fit: cover;
+            z-index: -1;
+            opacity: .3;
+            pointer-events: none;
+        }
+        :root[data-theme="light"] .bg-video { opacity: .12; }
+        @media (max-width: 768px) { .bg-video { display: none; } }
+
+        /* ===== LAYOUT ===== */
+        .app-wrapper { display: flex; flex: 1; min-height: 100vh; position: relative; }
+
+        /* Sidebar */
+        .sidebar {
+            width: var(--sidebar-width);
+            background-color: var(--glass-bg);
+            backdrop-filter: blur(16px) saturate(140%);
+            -webkit-backdrop-filter: blur(16px) saturate(140%);
+            border-right: 1px solid var(--glass-border);
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            overflow-y: auto;
+            z-index: 1000;
+            transition: transform .3s var(--ease), box-shadow .3s ease;
+        }
+        .sidebar.collapsed { transform: translateX(calc(-1 * var(--sidebar-width))); }
+        .sidebar-header {
+            height: var(--header-height);
+            display: flex;
+            align-items: center;
+            padding: 0 1.25rem;
+            border-bottom: 1px solid var(--glass-border);
+            position: sticky;
+            top: 0;
+            background: inherit;
+            backdrop-filter: inherit;
+            -webkit-backdrop-filter: inherit;
+            z-index: 2;
+        }
+        .sidebar-header .logo {
+            display: flex;
+            align-items: center;
+            gap: .8rem;
+            font-weight: 700;
+            font-size: 1.15rem;
+            letter-spacing: -.01em;
+            color: var(--text-primary);
+            text-decoration: none;
+            min-width: 0;
+        }
+        .sidebar-header .logo img {
+            width: 36px; height: 36px;
+            border-radius: 10px;
+            object-fit: cover;
+            box-shadow: 0 6px 18px -6px rgba(var(--accent-primary-rgb), .6);
+            flex-shrink: 0;
+        }
+        .sidebar-header .logo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sidebar-nav { padding: 1.25rem .85rem 2rem; }
+        .nav-section { margin-bottom: 1.5rem; }
+        .nav-section-title {
+            padding: 0 .75rem;
+            margin-bottom: .55rem;
+            font-size: .68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .1em;
+            color: var(--text-muted);
+        }
+        .nav-item {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: .8rem;
+            padding: .7rem .8rem;
+            margin-bottom: .2rem;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: .9rem;
+            font-weight: 500;
+            border-radius: var(--border-radius-sm);
+            transition: background-color .2s ease, color .2s ease, transform .2s var(--ease);
+            min-height: 46px;
+        }
+        .nav-item i {
+            width: 22px;
+            text-align: center;
+            font-size: 1rem;
+            color: var(--text-muted);
+            transition: color .2s ease, transform .2s var(--ease);
+        }
+        .nav-item:hover { background-color: var(--hover-bg); color: var(--text-primary); }
+        .nav-item:hover i { color: var(--accent-primary); transform: scale(1.1); }
+        .nav-item.active {
+            background: var(--accent-gradient);
+            color: #fff;
+            box-shadow: 0 10px 24px -10px rgba(var(--accent-primary-rgb), .75);
+        }
+        .nav-item.active i { color: #fff; }
+        .nav-item .badge { margin-left: auto; }
+
+        .sidebar-overlay {
+            position: fixed; inset: 0;
+            background: rgba(2, 6, 23, .6);
+            backdrop-filter: blur(3px);
+            z-index: 999;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity .25s ease, visibility .25s ease;
+        }
+        .sidebar-overlay.show { opacity: 1; visibility: visible; }
+
+        /* Main */
+        .main-content {
+            flex: 1;
+            margin-left: var(--sidebar-width);
+            transition: margin-left .3s var(--ease);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            min-width: 0;
+        }
+        .main-content.expanded { margin-left: 0; }
+
+        /* Header */
+        .header {
+            height: var(--header-height);
+            background-color: var(--glass-bg);
+            backdrop-filter: blur(16px) saturate(140%);
+            -webkit-backdrop-filter: blur(16px) saturate(140%);
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1.5rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .header-left { display: flex; align-items: center; gap: .9rem; min-width: 0; }
+        .header-right { display: flex; align-items: center; gap: .5rem; }
+        .menu-toggle, .notifications-btn, .theme-toggle {
+            background: none;
+            border: 1px solid transparent;
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            cursor: pointer;
+            padding: .5rem;
+            border-radius: var(--border-radius-sm);
+            position: relative;
+            min-width: 44px;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color .2s ease, color .2s ease, border-color .2s ease;
+        }
+        .menu-toggle:hover, .notifications-btn:hover, .theme-toggle:hover {
+            background-color: var(--hover-bg);
+            color: var(--text-primary);
+            border-color: var(--border-color);
+        }
+        .header-title {
+            font-size: 1.2rem;
+            font-weight: 650;
+            letter-spacing: -.01em;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Notifications */
+        .notifications-dropdown { position: relative; }
+        .notification-badge {
+            position: absolute;
+            top: 3px; right: 3px;
+            background: var(--accent-danger);
+            color: #fff;
+            font-size: .65rem;
+            font-weight: 700;
+            min-width: 18px; height: 18px;
+            border-radius: 9px;
+            display: flex; align-items: center; justify-content: center;
+            padding: 0 4px;
+            border: 2px solid var(--bg-secondary);
+        }
+        .notifications-panel {
+            position: absolute;
+            top: 100%; right: 0;
+            width: 360px;
+            max-width: 92vw;
+            background-color: var(--bg-elevated);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow-lg);
+            margin-top: .6rem;
+            display: none;
+            z-index: 1000;
+            overflow-y: auto;
+            max-height: 80vh;
+        }
+        .notifications-panel.show { display: block; animation: popIn .18s var(--ease); }
+        .notifications-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 1rem 1.1rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .notifications-header h3 { font-size: 1rem; font-weight: 650; }
+        .notifications-header a, .notifications-footer a { color: var(--accent-primary); text-decoration: none; font-size: .85rem; font-weight: 500; }
+        .notifications-header a:hover, .notifications-footer a:hover { text-decoration: underline; }
+        .notifications-list { max-height: 400px; overflow-y: auto; }
+        .notification-item {
+            display: flex; align-items: flex-start; gap: .8rem;
+            padding: 1rem 1.1rem;
+            border-bottom: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: background-color .2s ease, opacity .3s ease;
+            min-height: 60px;
+        }
+        .notification-item:hover { background-color: var(--hover-bg); }
+        .notification-item.unread { background-color: rgba(var(--accent-primary-rgb), .08); }
+        .notification-icon {
+            width: 34px; height: 34px;
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: .95rem;
+            flex-shrink: 0;
+            background: rgba(var(--accent-info-rgb), .16);
+            color: var(--accent-info);
+        }
+        .notification-icon.success { background: rgba(var(--accent-success-rgb), .16); color: var(--accent-success); }
+        .notification-icon.warning { background: rgba(var(--accent-warning-rgb), .16); color: var(--accent-warning); }
+        .notification-icon.danger { background: rgba(var(--accent-danger-rgb), .16); color: var(--accent-danger); }
+        .notification-icon.info { background: rgba(var(--accent-primary-rgb), .16); color: var(--accent-primary); }
+        .notification-content { flex: 1; min-width: 0; }
+        .notification-title { font-weight: 600; font-size: .875rem; margin-bottom: .2rem; }
+        .notification-message { font-size: .78rem; color: var(--text-muted); margin-bottom: .25rem; }
+        .notification-time { font-size: .7rem; color: var(--text-muted); }
+        .notifications-footer { padding: .9rem; text-align: center; border-top: 1px solid var(--border-color); }
+
+        /* User menu */
+        .user-menu { position: relative; }
+        .user-btn {
+            background: none;
+            border: 1px solid transparent;
+            display: flex; align-items: center; gap: .6rem;
+            cursor: pointer;
+            padding: .25rem .6rem .25rem .3rem;
+            border-radius: 12px;
+            min-height: 46px;
+            color: inherit;
+            font-family: inherit;
+            transition: background-color .2s ease, border-color .2s ease;
+        }
+        .user-btn:hover { background-color: var(--hover-bg); border-color: var(--border-color); }
+        .user-avatar {
+            width: 36px; height: 36px;
+            border-radius: 11px;
+            background: var(--accent-gradient);
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700;
+            color: #fff;
+            overflow: hidden;
+        }
+        .user-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .user-info { display: none; }
+        @media (min-width: 768px) {
+            .user-info { display: block; text-align: left; }
+            .user-name { font-size: .86rem; font-weight: 600; color: var(--text-primary); line-height: 1.2; }
+            .user-role { font-size: .7rem; color: var(--text-muted); }
+        }
+        .user-dropdown {
+            position: absolute;
+            top: 100%; right: 0;
+            width: 250px;
+            background-color: var(--bg-elevated);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow-lg);
+            margin-top: .6rem;
+            display: none;
+            z-index: 1000;
+            overflow-y: auto;
+            max-height: 80vh;
+            padding-bottom: .35rem;
+        }
+        .user-dropdown.show { display: block; animation: popIn .18s var(--ease); }
+        .dropdown-header { padding: 1rem 1.1rem; border-bottom: 1px solid var(--border-color); margin-bottom: .35rem; }
+        .dropdown-header .user-name { font-weight: 650; color: var(--text-primary); }
+        .dropdown-header .user-email { font-size: .76rem; color: var(--text-muted); word-break: break-all; }
+        .dropdown-item {
+            display: flex; align-items: center; gap: .75rem;
+            padding: .7rem 1rem;
+            margin: 0 .35rem;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: .88rem;
+            transition: background-color .2s ease, color .2s ease;
+            min-height: 44px;
+        }
+        .dropdown-item:hover { background-color: var(--hover-bg); color: var(--text-primary); }
+        .dropdown-item i { width: 18px; font-size: .95rem; }
+        .dropdown-divider { height: 1px; background-color: var(--border-color); margin: .4rem 0; }
+        .auth-buttons { display: flex; gap: .5rem; }
+
+        @keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+
+        /* Content */
+        .content { flex: 1; padding: 1.75rem; overflow-x: hidden; animation: fadeUp .4s var(--ease) backwards; }
+        @keyframes fadeUp { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Footer */
+        .footer {
+            background-color: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-top: 1px solid var(--glass-border);
+            padding: 1rem 1.5rem;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: .82rem;
+        }
+
+
+        /* ===== MOBILE ===== */
+        @media (max-width: 768px) {
+            .header, .sidebar, .sidebar-header, .notifications-panel, .user-dropdown { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+            .header { background-color: var(--bg-secondary); }
+            .sidebar { background-color: var(--bg-secondary); }
+            body::before { display: none; }
+            .sidebar { transform: translateX(-100%); width: 82vw; max-width: 300px; }
+            .sidebar.mobile-open { transform: translateX(0); box-shadow: 0 0 40px rgba(0, 0, 0, .5); }
+            .main-content { margin-left: 0; }
+            :root { --header-height: 52px; }
+            .header { padding: 0 .75rem; }
+            .header-title { font-size: .95rem; }
+            .header-right { gap: .25rem; }
+            .menu-toggle, .notifications-btn, .theme-toggle { min-width: 36px; min-height: 36px; font-size: 1rem; padding: .3rem; }
+            .content { padding: .75rem; }
+            .breadcrumb { margin-bottom: .75rem; gap: .35rem; }
+            .breadcrumb-item { font-size: .74rem; }
+            .notifications-panel {
+                position: fixed;
+                top: var(--header-height);
+                left: 0; right: 0;
+                width: 100%;
+                max-width: none;
+                border-radius: 0 0 var(--border-radius) var(--border-radius);
+                margin-top: 0;
+                max-height: calc(100vh - var(--header-height));
+            }
+            .user-dropdown {
+                position: fixed;
+                top: var(--header-height);
+                right: 1rem; left: 1rem;
+                width: auto;
+                max-height: calc(100vh - var(--header-height));
+            }
+            .grid-2, .grid-3 { grid-template-columns: 1fr !important; }
+            .btn { min-height: 36px; }
+            .form-control { min-height: 40px; }
+        }
+        @media (max-width: 480px) { .grid-4 { grid-template-columns: 1fr !important; } }
+
+        /* ===== COMPONENTS ===== */
+        /* Cards */
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: var(--border-radius);
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: var(--card-shadow);
+            transition: border-color .2s ease, transform .2s var(--ease), box-shadow .2s ease;
+        }
+        .card:hover { border-color: var(--border-light); }
+        .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; gap: 1rem; }
+        .card-title { font-size: 1.05rem; font-weight: 650; display: flex; align-items: center; gap: .55rem; }
+        .card-title i { color: var(--accent-primary); }
+
+        /* Grid */
+        .grid { display: grid; gap: 1.5rem; }
+        .grid-2 { grid-template-columns: repeat(1, 1fr); }
+        @media (min-width: 640px) { .grid-2 { grid-template-columns: repeat(2, 1fr); } }
+        .grid-3 { grid-template-columns: repeat(1, 1fr); }
+        @media (min-width: 768px) { .grid-3 { grid-template-columns: repeat(3, 1fr); } }
+        .grid-4 { grid-template-columns: repeat(2, 1fr); }
+        @media (min-width: 768px) { .grid-4 { grid-template-columns: repeat(4, 1fr); } }
+
+        /* Stat cards */
+        .stat-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: var(--border-radius);
+            padding: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            box-shadow: var(--card-shadow);
+            transition: transform .2s var(--ease), border-color .2s ease;
+        }
+        .stat-card:hover { transform: translateY(-2px); border-color: var(--border-light); }
+        .stat-icon {
+            width: 50px; height: 50px;
+            border-radius: 14px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.35rem;
+            flex-shrink: 0;
+        }
+        .stat-icon.primary { background: rgba(var(--accent-primary-rgb), .16); color: var(--accent-primary); }
+        .stat-icon.success { background: rgba(var(--accent-success-rgb), .16); color: var(--accent-success); }
+        .stat-icon.warning { background: rgba(var(--accent-warning-rgb), .16); color: var(--accent-warning); }
+        .stat-icon.danger { background: rgba(var(--accent-danger-rgb), .16); color: var(--accent-danger); }
+        .stat-content { flex: 1; min-width: 0; }
+        .stat-label { font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; }
+        .stat-value { font-size: 1.6rem; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+        .stat-change { font-size: .75rem; margin-top: .25rem; }
+        .stat-change.positive { color: var(--accent-success); }
+        .stat-change.negative { color: var(--accent-danger); }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: .5rem;
+            padding: .55rem 1.05rem;
+            font-size: .875rem;
+            font-weight: 550;
+            border-radius: var(--border-radius-sm);
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: transform .15s var(--ease), background-color .2s ease, box-shadow .2s ease, border-color .2s ease, filter .2s ease;
+            text-decoration: none;
+            background: none;
+            font-family: inherit;
+            min-height: 42px;
+            line-height: 1.2;
+        }
+        .btn:active { transform: scale(.97); }
+        .btn:disabled, .btn.disabled { opacity: .5; cursor: not-allowed; pointer-events: none; }
+        .btn-sm { padding: .3rem .8rem; font-size: .76rem; min-height: 34px; border-radius: 8px; }
+        .btn-lg { padding: .8rem 1.6rem; font-size: 1rem; min-height: 52px; border-radius: 12px; }
+        .btn-primary { background: var(--accent-gradient); color: #fff; box-shadow: 0 8px 20px -10px rgba(var(--accent-primary-rgb), .8); }
+        .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); color: #fff; }
+        .btn-success { background-color: var(--accent-success); color: #fff; }
+        .btn-success:hover { background-color: var(--accent-success-hover); color: #fff; }
+        .btn-warning { background-color: var(--accent-warning); color: #fff; }
+        .btn-warning:hover { background-color: var(--accent-warning-hover); color: #fff; }
+        .btn-danger { background-color: var(--accent-danger); color: #fff; }
+        .btn-danger:hover { background-color: var(--accent-danger-hover); color: #fff; }
+        .btn-outline { background-color: transparent; border-color: var(--border-color); color: var(--text-secondary); }
+        .btn-outline:hover { background-color: var(--hover-bg); color: var(--text-primary); border-color: var(--border-light); }
+        .btn-icon { padding: .5rem; font-size: 1rem; }
+        .btn-icon.btn-sm { padding: .25rem; font-size: .875rem; }
+        .btn-block { display: flex; width: 100%; }
+
+        /* Forms */
+        .form-group { margin-bottom: 1.25rem; }
+        .form-label { display: block; margin-bottom: .45rem; font-size: .84rem; font-weight: 550; color: var(--text-secondary); }
+        .form-control {
+            width: 100%;
+            padding: .65rem .9rem;
+            font-size: .9rem;
+            background-color: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: var(--border-radius-sm);
+            color: var(--text-primary);
+            font-family: inherit;
+            transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+            min-height: 44px;
+        }
+        .form-control:hover { border-color: var(--border-light); }
+        .form-control:focus { outline: none; border-color: var(--input-focus); box-shadow: 0 0 0 3px rgba(var(--accent-primary-rgb), .22); }
+        .form-control::placeholder { color: var(--input-placeholder); }
+        select.form-control {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236c757d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right .8rem center;
+            background-size: 16px;
+            padding-right: 2.5rem;
+        }
+        textarea.form-control { min-height: 100px; resize: vertical; }
+        small { color: var(--text-muted); font-size: .76rem; }
+
+        /* Tables */
+        .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .table { width: 100%; border-collapse: collapse; }
+        .table th {
+            text-align: left;
+            padding: .8rem 1rem;
+            font-size: .7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .07em;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+        .table td { padding: .95rem 1rem; border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: .9rem; }
+        .table tr:last-child td { border-bottom: none; }
+        .table tr:hover td { background-color: var(--hover-bg); }
+
+        /* Alerts */
+        .alert {
+            padding: .9rem 1.15rem;
+            border-radius: var(--border-radius-sm);
+            margin-bottom: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+            font-size: .9rem;
+            border: 1px solid transparent;
+        }
+        .alert-success { background: rgba(var(--accent-success-rgb), .1); border-color: rgba(var(--accent-success-rgb), .45); color: var(--accent-success); }
+        .alert-warning { background: rgba(var(--accent-warning-rgb), .1); border-color: rgba(var(--accent-warning-rgb), .45); color: var(--accent-warning); }
+        .alert-danger { background: rgba(var(--accent-danger-rgb), .1); border-color: rgba(var(--accent-danger-rgb), .45); color: var(--accent-danger); }
+        .alert-info { background: rgba(var(--accent-primary-rgb), .1); border-color: rgba(var(--accent-primary-rgb), .45); color: var(--accent-primary); }
+
+        /* Toasts */
+        #toastStack {
+            position: fixed;
+            top: calc(var(--header-height) + 10px);
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: .6rem;
+            width: min(360px, calc(100vw - 40px));
+            pointer-events: none;
+        }
+        .toast {
+            pointer-events: auto;
+            margin: 0;
+            background-color: var(--bg-elevated);
+            box-shadow: var(--shadow-lg);
+            backdrop-filter: blur(10px);
+            animation: slideIn .3s var(--ease);
+        }
+        .toast.alert-success { background-image: linear-gradient(rgba(var(--accent-success-rgb), .1), rgba(var(--accent-success-rgb), .1)); }
+        .toast.alert-warning { background-image: linear-gradient(rgba(var(--accent-warning-rgb), .1), rgba(var(--accent-warning-rgb), .1)); }
+        .toast.alert-danger { background-image: linear-gradient(rgba(var(--accent-danger-rgb), .1), rgba(var(--accent-danger-rgb), .1)); }
+        .toast.alert-info { background-image: linear-gradient(rgba(var(--accent-primary-rgb), .1), rgba(var(--accent-primary-rgb), .1)); }
+        .toast span { color: var(--text-primary); flex: 1; word-break: break-word; }
+        .toast.leaving { animation: slideOut .3s var(--ease) forwards; }
+        @keyframes slideIn { from { transform: translateX(110%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
+        @media (max-width: 768px) { #toastStack { right: 10px; left: 10px; width: auto; } }
+
+        /* Badges */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: .3rem;
+            padding: .22rem .6rem;
+            font-size: .7rem;
+            font-weight: 600;
+            border-radius: 9999px;
+            letter-spacing: .01em;
+        }
+        .badge-success { background: rgba(var(--accent-success-rgb), .16); color: var(--accent-success); }
+        .badge-warning { background: rgba(var(--accent-warning-rgb), .16); color: var(--accent-warning); }
+        .badge-danger { background: rgba(var(--accent-danger-rgb), .16); color: var(--accent-danger); }
+        .badge-info { background: rgba(var(--accent-primary-rgb), .16); color: var(--accent-primary); }
+        .badge-secondary { background: rgba(107, 114, 128, .18); color: var(--text-muted); }
+        .badge-expired { background: rgba(var(--accent-danger-rgb), .16); color: var(--accent-danger); animation: pulse-danger 2s ease-in-out infinite; }
+        .badge-expiring-soon { background: rgba(var(--accent-warning-rgb), .16); color: var(--accent-warning); animation: pulse-warning 2s ease-in-out infinite; }
+        @keyframes pulse-danger { 0%, 100% { opacity: 1; } 50% { opacity: .6; } }
+        @keyframes pulse-warning { 0%, 100% { opacity: 1; } 50% { opacity: .7; } }
+
+        /* Progress */
+        .progress { height: 8px; background-color: var(--bg-tertiary); border-radius: 999px; overflow: hidden; }
+        .progress-bar { height: 100%; background: var(--accent-gradient); border-radius: 999px; transition: width .5s var(--ease); }
+        .progress-bar.success { background: var(--accent-success); }
+        .progress-bar.warning { background: var(--accent-warning); }
+        .progress-bar.danger { background: var(--accent-danger); }
+
+        /* Status */
+        .status-indicator { display: inline-flex; align-items: center; gap: .4rem; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .status-dot.running { background: var(--accent-success); box-shadow: 0 0 0 3px rgba(var(--accent-success-rgb), .22); }
+        .status-dot.stopped { background: var(--text-muted); }
+        .status-dot.suspended { background: var(--accent-warning); }
+        .status-dot.error { background: var(--accent-danger); }
+
+        /* Tabs */
+        .tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1.5rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .tab {
+            padding: .75rem 1.2rem;
+            font-size: .875rem;
+            font-weight: 550;
+            color: var(--text-secondary);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            white-space: nowrap;
+            min-height: 46px;
+            transition: color .2s ease, border-color .2s ease;
+        }
+        .tab:hover { color: var(--text-primary); }
+        .tab.active { color: var(--accent-primary); border-bottom-color: var(--accent-primary); }
+
+        /* Spinner */
+        .spinner { width: 42px; height: 42px; border: 3px solid rgba(255, 255, 255, .2); border-top-color: var(--accent-primary); border-radius: 50%; animation: spin .8s linear infinite; }
+        .spinner-sm { width: 20px; height: 20px; border-width: 2px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Empty state */
+        .empty-state { text-align: center; padding: 3rem 1.5rem; }
+        .empty-state i { font-size: 3.5rem; color: var(--text-muted); margin-bottom: 1rem; opacity: .5; }
+        .empty-state h3 { font-size: 1.2rem; margin-bottom: .5rem; }
+        .empty-state p { color: var(--text-muted); margin-bottom: 1.5rem; }
+
+        /* Modal (works with .show and legacy .active) */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background-color: rgba(2, 6, 23, .68);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            overflow-y: auto;
+        }
+        .modal.show, .modal.active { display: flex; animation: fadeIn .18s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .modal-content {
+            background-color: var(--bg-elevated);
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius-lg);
+            box-shadow: var(--shadow-lg);
+            max-width: 520px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: modalPop .22s var(--ease);
+        }
+        @keyframes modalPop { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+        .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 1.15rem 1.5rem; border-bottom: 1px solid var(--border-color); }
+        .modal-header h3 { font-size: 1.15rem; font-weight: 650; }
+        .modal-close {
+            background: none; border: none;
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            cursor: pointer;
+            border-radius: 10px;
+            min-height: 40px; min-width: 40px;
+            transition: background-color .2s ease, color .2s ease;
+        }
+        .modal-close:hover { background-color: var(--hover-bg); color: var(--text-primary); }
+        .modal-body { padding: 1.5rem; }
+        .modal-footer { padding: 1.1rem 1.5rem; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: .75rem; }
+
+        /* Breadcrumbs */
+        .breadcrumb { display: flex; align-items: center; gap: .5rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        .breadcrumb-item { color: var(--text-muted); font-size: .84rem; text-decoration: none; transition: color .2s ease; }
+        .breadcrumb-item:hover { color: var(--text-primary); }
+        .breadcrumb-item.active { color: var(--text-primary); font-weight: 550; }
+        .breadcrumb-separator { color: var(--text-muted); font-size: .65rem; }
+
+        /* Tooltips */
+        [data-tooltip] { position: relative; cursor: help; }
+        [data-tooltip]:before {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 100%; left: 50%;
+            transform: translateX(-50%);
+            padding: .3rem .6rem;
+            background-color: var(--bg-elevated);
+            color: var(--text-primary);
+            font-size: .75rem;
+            white-space: nowrap;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            box-shadow: var(--card-shadow);
+            display: none;
+            z-index: 1000;
+            margin-bottom: .5rem;
+        }
+        [data-tooltip]:hover:before { display: block; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Custom Animated Video Background -->
+    {% if get_setting('video_background_enabled', '1') == '1' and get_setting('video_background_url', '') %}
+    <video autoplay muted loop playsinline class="bg-video">
+        <source src="{{ get_setting('video_background_url', 'https://motionbgs.com/media/6069/minecraft-aquarium.1920x1080.mp4') }}" type="video/mp4">
+        Your browser does not support the video tag.
+    </video>
+    {% endif %}
+
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-wrapper">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <a href="{{ url_for('dashboard') if current_user.is_authenticated else url_for('index') }}" class="logo">
+                    <img src="{{ asset_url('header_icon', '/static/img/logo.png') }}" alt="{{ panel_name }}">
+                    <span>{{ panel_name }}</span>
+                </a>
+            </div>
+            {% if current_user.is_authenticated %}
+            <nav class="sidebar-nav">
+                <!-- Main Navigation -->
+                <div class="nav-section">
+                    <div class="nav-section-title">Main</div>
+                    <a href="{{ url_for('dashboard') }}" class="nav-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
+                        <i class="fas fa-chart-pie"></i>
+                        <span>Dashboard</span>
+                    </a>
+                    <a href="{{ url_for('vps_list') }}" class="nav-item {% if request.endpoint in ['vps_list', 'vps_detail', 'vps_console'] %}active{% endif %}">
+                        <i class="fas fa-server"></i>
+                        <span>My VPS</span>
+                    </a>
+                    <a href="{{ url_for('ports_list') }}" class="nav-item {% if request.endpoint == 'ports_list' %}active{% endif %}">
+                        <i class="fas fa-plug"></i>
+                        <span>Port Forwarding</span>
+                    </a>
+                </div>
+                <!-- Management -->
+                <div class="nav-section">
+                    <div class="nav-section-title">Management</div>
+                    {% if current_user.is_authenticated and current_user.is_admin %}<a href="{{ url_for('docs_page') }}" class="nav-item {% if request.endpoint == 'docs_page' %}active{% endif %}">
+                        <i class="fas fa-book-open"></i>
+                        <span>Documentation</span>
+                    </a>{% endif %}
+                    <a href="{{ url_for('profile') }}" class="nav-item {% if request.endpoint == 'profile' %}active{% endif %}">
+                        <i class="fas fa-user"></i>
+                        <span>Profile</span>
+                    </a>
+                    <a href="{{ url_for('notifications') }}" class="nav-item {% if request.endpoint == 'notifications' %}active{% endif %}">
+                        <i class="fas fa-bell"></i>
+                        <span>Notifications</span>
+                        {% set unread_count = get_unread_notifications_count(current_user.id) %}
+                        {% if unread_count > 0 %}
+                        <span class="badge badge-danger">{{ unread_count }}</span>
+                        {% endif %}
+                    </a>
+                </div>
+                {% if current_user.is_admin %}
+                <!-- Admin Section -->
+                <div class="nav-section">
+                    <div class="nav-section-title">Administration</div>
+                    <a href="{{ url_for('admin_dashboard') }}" class="nav-item {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
+                        <i class="fas fa-crown"></i>
+                        <span>Dashboard</span>
+                    </a>
+                    <a href="{{ url_for('admin_users') }}" class="nav-item {% if request.endpoint and 'user' in request.endpoint %}active{% endif %}">
+                        <i class="fas fa-users"></i>
+                        <span>Users</span>
+                    </a>
+                    <a href="{{ url_for('admin_vps') }}" class="nav-item {% if request.endpoint == 'admin_vps' %}active{% endif %}">
+                        <i class="fas fa-server"></i>
+                        <span>All VPS</span>
+                    </a>
+                    <a href="{{ url_for('admin_vps_expiring') }}?days=30" class="nav-item {% if request.endpoint == 'admin_vps_expiring' %}active{% endif %}">
+                        <i class="fas fa-clock"></i>
+                        <span>Expiring VPS</span>
+                        <span class="badge badge-warning" id="expiringVPSCount" style="display: none;">0</span>
+                    </a>
+                    <a href="{{ url_for('admin_nodes') }}" class="nav-item {% if request.endpoint and 'node' in request.endpoint %}active{% endif %}">
+                        <i class="fas fa-network-wired"></i>
+                        <span>Nodes</span>
+                    </a>
+                    <a href="{{ url_for('os_icons') }}" class="nav-item {% if request.endpoint == 'os_icons' %}active{% endif %}">
+                        <i class="fas fa-icons"></i>
+                        <span>OS Icons</span>
+                    </a>
+                </div>
+
+                <div class="nav-section">
+                    <div class="nav-section-title">System</div>
+                    <a href="{{ url_for('admin_settings') }}" class="nav-item {% if request.endpoint == 'admin_settings' %}active{% endif %}">
+                        <i class="fas fa-cog"></i>
+                        <span>Settings</span>
+                    </a>
+                    <a href="{{ url_for('admin_system_info') }}" class="nav-item {% if request.endpoint == 'admin_system_info' %}active{% endif %}">
+                        <i class="fas fa-info-circle"></i>
+                        <span>System Info</span>
+                    </a>
+                    <a href="{{ url_for('admin_logs') }}" class="nav-item {% if request.endpoint == 'admin_logs' %}active{% endif %}">
+                        <i class="fas fa-file-alt"></i>
+                        <span>Logs</span>
+                    </a>
+                    <a href="{{ url_for('admin_backup_list') }}" class="nav-item {% if request.endpoint and 'backup' in request.endpoint %}active{% endif %}">
+                        <i class="fas fa-database"></i>
+                        <span>Backups</span>
+                    </a>
+                    <a href="{{ url_for('admin_maintenance') }}" class="nav-item {% if request.endpoint == 'admin_maintenance' %}active{% endif %}">
+                        <i class="fas fa-tools"></i>
+                        <span>Maintenance</span>
+                    </a>
+                    <a href="{{ url_for('admin_api') }}" class="nav-item {% if request.endpoint == 'admin_api' %}active{% endif %}">
+                        <i class="fas fa-key"></i>
+                        <span>API Management</span>
+                    </a>
+                </div>
+                {% endif %}
+            </nav>
+            {% endif %}
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" id="mainContent">
+            <!-- Header -->
+            <header class="header">
+                <div class="header-left">
+                    <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                    <h1 class="header-title">{% block header_title %}{{ panel_name }}{% endblock %}</h1>
+                </div>
+
+                <div class="header-right">
+                    <!-- Theme toggle -->
+                    <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme" title="Toggle light/dark theme">
+                        <i class="fas fa-sun"></i>
+                    </button>
+
+                    {% if current_user.is_authenticated %}
+                    <!-- Notifications -->
+                    <div class="notifications-dropdown">
+                        <button class="notifications-btn" id="notificationsBtn" aria-label="Notifications">
+                            <i class="fas fa-bell"></i>
+                            <span class="notification-badge" id="notificationBadge" style="display: none;">0</span>
+                        </button>
+
+                        <div class="notifications-panel" id="notificationsPanel">
+                            <div class="notifications-header">
+                                <h3>Notifications</h3>
+                                <a href="{{ url_for('notifications') }}">View all</a>
+                            </div>
+                            <div class="notifications-list" id="notificationsList">
+                                <div class="empty-state" style="padding: 2rem;">
+                                    <i class="fas fa-bell-slash"></i>
+                                    <p>No notifications</p>
+                                </div>
+                            </div>
+                            <div class="notifications-footer">
+                                <a href="#" id="markAllRead">Mark all as read</a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- User Menu -->
+                    <div class="user-menu">
+                        <button class="user-btn" id="userMenuBtn">
+                            <div class="user-avatar">
+                                {% if current_user.profile_picture %}
+                                <img src="{{ current_user.profile_picture }}" alt="{{ current_user.username }}">
+                                {% else %}
+                                <span>{{ current_user.username[:1].upper() }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="user-info">
+                                <div class="user-name">{{ current_user.username }}</div>
+                                <div class="user-role">
+                                    {% if current_user.is_main_admin %}
+                                    Main Admin
+                                    {% elif current_user.is_admin %}
+                                    Admin
+                                    {% else %}
+                                    User
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </button>
+                        <div class="user-dropdown" id="userDropdown">
+                            <div class="dropdown-header">
+                                <div class="user-name">{{ current_user.username }}</div>
+                                <div class="user-email">{{ current_user.email }}</div>
+                            </div>
+                            <a href="{{ url_for('profile') }}" class="dropdown-item">
+                                <i class="fas fa-user"></i>
+                                <span>Profile</span>
+                            </a>
+                            <a href="{{ url_for('notifications') }}" class="dropdown-item">
+                                <i class="fas fa-bell"></i>
+                                <span>Notifications</span>
+                            </a>
+                            <div class="dropdown-divider"></div>
+                            <a href="{{ url_for('logout') }}" class="dropdown-item">
+                                <i class="fas fa-sign-out-alt"></i>
+                                <span>Logout</span>
+                            </a>
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="auth-buttons">
+                        <a href="{{ url_for('login') }}" class="btn btn-outline btn-sm">Login</a>
+                        {% if get_setting('registration_enabled', '1') == '1' %}
+                        <a href="{{ url_for('register') }}" class="btn btn-primary btn-sm">Register</a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </header>
+
+            <!-- Content Area -->
+            <div class="content">
+                <!-- Flash Messages -->
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} alert-dismissible">
+                            <i class="fas fa-{% if category == 'success' %}check-circle{% elif category == 'danger' %}exclamation-circle{% elif category == 'warning' %}exclamation-triangle{% else %}info-circle{% endif %}"></i>
+                            <span>{{ message }}</span>
+                            <button type="button" class="btn-close" onclick="this.parentElement.remove()" style="margin-left: auto; background: none; border: none; color: currentColor; cursor: pointer;">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+
+                <!-- Breadcrumbs -->
+                {% block breadcrumbs %}{% endblock %}
+
+                <!-- Main Content Block -->
+                {% block content %}{% endblock %}
+            </div>
+
+            <!-- Footer -->
+            <footer class="footer">
+                {{ get_setting('footer_text', 'Powered by HVM Panel') }} &copy; {{ now().year }} | Version {{ PANEL_VERSION }}
+            </footer>
+        </main>
+    </div>
+
+    <!-- Toast container -->
+    <div id="toastStack" aria-live="polite"></div>
+
+    <!-- Loading Overlay -->
+    <div class="modal" id="loadingModal">
+        <div class="modal-content" style="width: auto; background: transparent; border: none; box-shadow: none;">
+            <div class="spinner"></div>
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <script>
+        // ===== GLOBAL CONFIGURATION =====
+        const CONFIG = {
+            socketioAvailable: {{ 'true' if socketio_available else 'false' }},
+            userId: {% if current_user.is_authenticated %}{{ current_user.id }}{% else %}null{% endif %},
+            csrfToken: '{{ csrf_token() if csrf_token else "" }}',
+            debug: {{ 'true' if DEBUG_MODE else 'false' }}
+        };
+
+        // ===== UTILITY FUNCTIONS =====
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[ch]));
+        }
+
+        function formatBytes(bytes, decimals = 2) {
+            if (!bytes || bytes === 0) return '0 B';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+        }
+
+        function formatDate(date) {
+            if (!date) return 'Never';
+            const d = new Date(date);
+            const now = new Date();
+            const diff = (now - d) / 1000;
+            if (diff < 60) return 'just now';
+            if (diff < 3600) return Math.floor(diff / 60) + ' minutes ago';
+            if (diff < 86400) return Math.floor(diff / 3600) + ' hours ago';
+            if (diff < 604800) return Math.floor(diff / 86400) + ' days ago';
+            return d.toLocaleDateString();
+        }
+
+        // ===== EXPIRATION UTILITY FUNCTIONS =====
+        function formatExpirationTime(expiresAt) {
+            if (!expiresAt) return null;
+            const expires = new Date(expiresAt);
+            const now = new Date();
+            const diff = (expires - now) / 1000;
+
+            if (diff < 0) return { text: 'Expired', class: 'badge-expired', days: 0 };
+
+            const days = Math.floor(diff / 86400);
+            const hours = Math.floor((diff % 86400) / 3600);
+
+            if (days === 0) return { text: `${hours}h left`, class: 'badge-expired', days: 0 };
+            if (days <= 3) return { text: `${days}d left`, class: 'badge-expiring-soon', days: days };
+            if (days <= 7) return { text: `${days}d left`, class: 'badge-warning', days: days };
+            return { text: `${days}d left`, class: 'badge-success', days: days };
+        }
+
+        function getExpirationBadge(expiresAt, autoSuspendEnabled) {
+            if (!autoSuspendEnabled || !expiresAt) {
+                return '<span class="badge badge-secondary"><i class="fas fa-infinity"></i> No Expiry</span>';
+            }
+            const info = formatExpirationTime(expiresAt);
+            if (!info) return '';
+            const icon = info.days === 0 ? 'exclamation-triangle' : 'clock';
+            return `<span class="badge ${info.class}"><i class="fas fa-${icon}"></i> ${info.text}</span>`;
+        }
+
+        function showLoading() { document.getElementById('loadingModal').classList.add('show'); }
+        function hideLoading() { document.getElementById('loadingModal').classList.remove('show'); }
+
+        function showToast(message, type = 'info') {
+            const stack = document.getElementById('toastStack');
+            if (!stack) return;
+
+            const icon = type === 'success' ? 'check-circle' :
+                         type === 'danger' ? 'exclamation-circle' :
+                         type === 'warning' ? 'exclamation-triangle' : 'info-circle';
+
+            const toast = document.createElement('div');
+            toast.className = `toast alert alert-${type}`;
+            toast.setAttribute('role', 'status');
+
+            const i = document.createElement('i');
+            i.className = `fas fa-${icon}`;
+            const text = document.createElement('span');
+            text.textContent = message;
+            const close = document.createElement('button');
+            close.className = 'btn-close';
+            close.setAttribute('aria-label', 'Close');
+            close.style.cssText = 'background:none;border:none;color:currentColor;cursor:pointer;';
+            close.innerHTML = '<i class="fas fa-times"></i>';
+
+            const dismiss = () => {
+                if (!toast.parentElement) return;
+                toast.classList.add('leaving');
+                setTimeout(() => toast.remove(), 300);
+            };
+            close.addEventListener('click', dismiss);
+
+            toast.append(i, text, close);
+            stack.appendChild(toast);
+            setTimeout(dismiss, 5000);
+        }
+
+        // ===== THEME =====
+        function applyChartTheme() {
+            if (typeof Chart === 'undefined') return;
+            const cs = getComputedStyle(document.documentElement);
+            Chart.defaults.color = cs.getPropertyValue('--text-secondary').trim() || '#a4adbd';
+            Chart.defaults.borderColor = cs.getPropertyValue('--border-color').trim() || 'rgba(148,163,184,.14)';
+            Chart.defaults.font.family = "'Inter', sans-serif";
+        }
+
+        function setTheme(theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+            try { localStorage.setItem('theme', theme); } catch (e) {}
+            const icon = document.querySelector('#themeToggle i');
+            if (icon) icon.className = theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
+            applyChartTheme();
+            document.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
+        }
+
+        function initTheme() {
+            const btn = document.getElementById('themeToggle');
+            const current = document.documentElement.getAttribute('data-theme') || 'dark';
+            const icon = btn && btn.querySelector('i');
+            if (icon) icon.className = current === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
+            if (btn) btn.addEventListener('click', () => {
+                setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+            });
+            applyChartTheme();
+        }
+
+        // ===== NOTIFICATIONS SYSTEM =====
+        class NotificationManager {
+            constructor() {
+                this.unreadCount = 0;
+                this.notifications = [];
+                this.init();
+            }
+
+            init() {
+                this.btn = document.getElementById('notificationsBtn');
+                this.panel = document.getElementById('notificationsPanel');
+                this.list = document.getElementById('notificationsList');
+                this.badge = document.getElementById('notificationBadge');
+
+                if (!this.btn) return;
+
+                this.btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    document.getElementById('userDropdown')?.classList.remove('show');
+                    this.togglePanel();
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (!this.panel.contains(e.target) && !this.btn.contains(e.target)) {
+                        this.panel.classList.remove('show');
+                    }
+                });
+
+                document.getElementById('markAllRead')?.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    this.markAllRead();
+                });
+
+                this.loadNotifications();
+                setInterval(() => this.loadNotifications(), 30000);
+            }
+
+            togglePanel() {
+                if (this.panel.classList.contains('show')) {
+                    this.panel.classList.remove('show');
+                } else {
+                    this.panel.classList.add('show');
+                    this.loadNotifications(true);
+                }
+            }
+
+            setBadge(count) {
+                this.unreadCount = count;
+                if (count > 0) {
+                    this.badge.textContent = count > 9 ? '9+' : count;
+                    this.badge.style.display = 'flex';
+                } else {
+                    this.badge.style.display = 'none';
+                }
+            }
+
+            async loadNotifications(showInPanel = false) {
+                try {
+                    const response = await fetch('/notifications/unread');
+                    const data = await response.json();
+
+                    if (data.success) {
+                        this.notifications = data.notifications;
+                        this.setBadge(data.count);
+                        if (showInPanel) this.renderNotifications();
+                    }
+                } catch (error) {
+                    console.error('Failed to load notifications:', error);
+                }
+            }
+
+            renderNotifications() {
+                if (!this.list) return;
+
+                if (this.notifications.length === 0) {
+                    this.list.innerHTML = `
+                        <div class="empty-state" style="padding: 2rem;">
+                            <i class="fas fa-bell-slash"></i>
+                            <p>No notifications</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                let html = '';
+                this.notifications.forEach(notif => {
+                    let icon = 'info-circle';
+                    if (notif.type === 'success') icon = 'check-circle';
+                    else if (notif.type === 'warning') icon = 'exclamation-triangle';
+                    else if (notif.type === 'danger') icon = 'exclamation-circle';
+
+                    if (notif.title && (notif.title.includes('Expir') || notif.title.includes('Renew'))) {
+                        icon = 'clock';
+                    }
+
+                    html += `
+                        <div class="notification-item unread" data-id="${Number(notif.id)}" onclick="notificationManager.markRead(${Number(notif.id)})">
+                            <div class="notification-icon ${escapeHtml(notif.type || 'info')}">
+                                <i class="fas fa-${icon}"></i>
+                            </div>
+                            <div class="notification-content">
+                                <div class="notification-title">${escapeHtml(notif.title)}</div>
+                                <div class="notification-message">${escapeHtml(notif.message)}</div>
+                                <div class="notification-time">${escapeHtml(formatDate(notif.created_at))}</div>
+                            </div>
+                        </div>
+                    `;
+                });
+
+                this.list.innerHTML = html;
+            }
+
+            async markRead(id) {
+                try {
+                    const response = await fetch(`/notifications/mark-read/${id}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' }
+                    });
+                    const data = await response.json();
+
+                    if (data.success) {
+                        this.loadNotifications();
+
+                        const item = document.querySelector(`.notification-item[data-id="${id}"]`);
+                        if (item) {
+                            item.classList.remove('unread');
+                            setTimeout(() => {
+                                item.style.opacity = '0';
+                                setTimeout(() => {
+                                    item.remove();
+                                    if (this.list.children.length === 0) this.renderNotifications();
+                                }, 300);
+                            }, 300);
+                        }
+                    }
+                } catch (error) {
+                    console.error('Failed to mark notification as read:', error);
+                }
+            }
+
+            async markAllRead() {
+                try {
+                    const response = await fetch('/notifications/mark-all-read', { method: 'POST' });
+                    const data = await response.json();
+
+                    if (data.success) {
+                        this.notifications = [];
+                        this.setBadge(0);
+                        this.panel.classList.remove('show');
+                        this.renderNotifications();
+                        showToast('All notifications marked as read', 'success');
+                    }
+                } catch (error) {
+                    console.error('Failed to mark all notifications as read:', error);
+                }
+            }
+        }
+
+        // ===== SOCKET.IO INTEGRATION =====
+        function initSocketIO() {
+            if (!CONFIG.socketioAvailable || !CONFIG.userId) return;
+
+            if (typeof io === 'undefined') {
+                const script = document.createElement('script');
+                script.src = 'https://cdn.socket.io/4.5.4/socket.io.min.js';
+                script.onload = () => connectSocket();
+                document.head.appendChild(script);
+            } else {
+                connectSocket();
+            }
+
+            function connectSocket() {
+                const socket = io();
+
+                socket.on('connect', () => { console.log('Socket.IO connected'); });
+
+                socket.on('new_notification', (notification) => {
+                    notificationManager.setBadge(notificationManager.unreadCount + 1);
+                    showToast(notification.title + ': ' + notification.message, notification.type);
+                });
+
+                socket.on('unread_count', (data) => {
+                    notificationManager.setBadge(data.count);
+                });
+
+                socket.on('vps_status_change', (data) => {
+                    const statusElement = document.querySelector(`.vps-status[data-id="${data.vps_id}"]`);
+                    if (statusElement) {
+                        statusElement.className = `status-indicator status-${data.status}`;
+                        statusElement.querySelector('.status-text').textContent =
+                            data.status.charAt(0).toUpperCase() + data.status.slice(1);
+                    }
+                    showToast(`VPS status changed to ${data.status}`, data.status === 'running' ? 'success' : 'info');
+                });
+
+                socket.on('vps_stats', (data) => {
+                    const cpuElement = document.querySelector(`.vps-cpu[data-id="${data.vps_id}"]`);
+                    const ramElement = document.querySelector(`.vps-ram[data-id="${data.vps_id}"]`);
+
+                    if (cpuElement) {
+                        cpuElement.style.width = data.stats.cpu + '%';
+                        cpuElement.textContent = data.stats.cpu.toFixed(1) + '%';
+                    }
+                    if (ramElement) {
+                        ramElement.style.width = data.stats.ram.pct + '%';
+                        ramElement.textContent = data.stats.ram.pct.toFixed(1) + '%';
+                    }
+                });
+
+                return socket;
+            }
+        }
+
+        // ===== SIDEBAR / MENU =====
+        function initSidebar() {
+            const toggle = document.getElementById('menuToggle');
+            const sidebar = document.getElementById('sidebar');
+            const main = document.getElementById('mainContent');
+            const overlay = document.getElementById('sidebarOverlay');
+            if (!toggle || !sidebar) return;
+
+            const isMobile = () => window.innerWidth <= 768;
+            const setIcon = (open) => {
+                const icon = toggle.querySelector('i');
+                if (icon) icon.className = open ? 'fas fa-times' : 'fas fa-bars';
+            };
+            const closeMobile = () => {
+                sidebar.classList.remove('mobile-open');
+                overlay.classList.remove('show');
+                setIcon(false);
+            };
+
+            // Restore desktop collapsed state
+            try {
+                if (!isMobile() && localStorage.getItem('sidebarCollapsed') === '1') {
+                    sidebar.classList.add('collapsed');
+                    main.classList.add('expanded');
+                }
+            } catch (e) {}
+
+            toggle.addEventListener('click', () => {
+                if (isMobile()) {
+                    const open = sidebar.classList.toggle('mobile-open');
+                    overlay.classList.toggle('show', open);
+                    setIcon(open);
+                } else {
+                    const collapsed = sidebar.classList.toggle('collapsed');
+                    main.classList.toggle('expanded', collapsed);
+                    try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0'); } catch (e) {}
+                }
+            });
+
+            overlay.addEventListener('click', closeMobile);
+            sidebar.querySelectorAll('.nav-item').forEach(a => a.addEventListener('click', () => { if (isMobile()) closeMobile(); }));
+
+            window.addEventListener('resize', () => {
+                if (!isMobile()) closeMobile();
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                closeMobile();
+                document.getElementById('notificationsPanel')?.classList.remove('show');
+                document.getElementById('userDropdown')?.classList.remove('show');
+            });
+        }
+
+        // ===== USER MENU =====
+        function initUserMenu() {
+            const userBtn = document.getElementById('userMenuBtn');
+            const userDropdown = document.getElementById('userDropdown');
+            if (!userBtn || !userDropdown) return;
+
+            userBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                document.getElementById('notificationsPanel')?.classList.remove('show');
+                userDropdown.classList.toggle('show');
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!userDropdown.contains(e.target) && !userBtn.contains(e.target)) {
+                    userDropdown.classList.remove('show');
+                }
+            });
+        }
+
+        // ===== AUTO REFRESH STATS =====
+        function initAutoRefresh() {
+            if (document.querySelector('.vps-list')) {
+                setInterval(() => {
+                    document.querySelectorAll('.vps-item').forEach(item => {
+                        const vpsId = item.dataset.id;
+                        if (vpsId) {
+                            fetch(`/vps/${vpsId}/stats`)
+                                .then(response => response.json())
+                                .then(data => { if (data.success) updateVPSStats(vpsId, data.stats); })
+                                .catch(console.error);
+                        }
+                    });
+                }, 5000);
+            }
+        }
+
+        function updateVPSStats(vpsId, stats) {
+            const cpuElement = document.querySelector(`.vps-cpu[data-id="${vpsId}"]`);
+            const ramElement = document.querySelector(`.vps-ram[data-id="${vpsId}"]`);
+            const statusElement = document.querySelector(`.vps-status[data-id="${vpsId}"]`);
+
+            if (cpuElement) {
+                cpuElement.style.width = stats.cpu + '%';
+                cpuElement.textContent = stats.cpu.toFixed(1) + '%';
+            }
+            if (ramElement) {
+                ramElement.style.width = stats.ram.pct + '%';
+                ramElement.textContent = stats.ram.pct.toFixed(1) + '%';
+            }
+            if (statusElement && statusElement.dataset.status !== stats.status) {
+                statusElement.className = `status-indicator status-${stats.status}`;
+                statusElement.querySelector('.status-text').textContent =
+                    stats.status.charAt(0).toUpperCase() + stats.status.slice(1);
+                statusElement.dataset.status = stats.status;
+            }
+        }
+
+        // ===== INITIALIZATION =====
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            window.notificationManager = new NotificationManager();
+            initSidebar();
+            initUserMenu();
+            initSocketIO();
+            initAutoRefresh();
+
+            {% if current_user.is_authenticated and current_user.is_admin %}
+            loadExpiringVPSCount();
+            setInterval(loadExpiringVPSCount, 300000);
+            {% endif %}
+
+            if ('ontouchstart' in window) {
+                document.body.classList.add('touch-device');
+            }
+        });
+
+        // ===== EXPIRING VPS FUNCTIONS =====
+        {% if current_user.is_authenticated and current_user.is_admin %}
+        async function loadExpiringVPSCount() {
+            try {
+                const response = await fetch('/admin/vps/expiring?days=7');
+                const data = await response.json();
+
+                if (data.success && data.count > 0) {
+                    const badge = document.getElementById('expiringVPSCount');
+                    if (badge) {
+                        badge.textContent = data.count;
+                        badge.style.display = 'inline-flex';
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to load expiring VPS count:', error);
+            }
+        }
+
+        function viewExpiringVPSFromNav(event) {
+            event.preventDefault();
+            window.location.href = '{{ url_for("admin_vps") }}';
+            setTimeout(() => {
+                if (typeof viewExpiringVPS === 'function') viewExpiringVPS(event);
+            }, 500);
+        }
+        {% endif %}
+
+        // ===== UTILITY FUNCTIONS FOR FORMS =====
+        window.submitForm = async function (url, data, method = 'POST') {
+            showLoading();
+
+            try {
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    showToast(result.message || 'Operation completed successfully', 'success');
+                } else {
+                    showToast(result.error || 'An error occurred', 'danger');
+                }
+
+                return result;
+            } catch (error) {
+                console.error('Form submission error:', error);
+                showToast('Network error: ' + error.message, 'danger');
+                return { success: false, error: error.message };
+            } finally {
+                hideLoading();
+            }
+        };
+
+        window.confirmAction = function (message, callback) {
+            if (confirm(message)) callback();
+        };
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

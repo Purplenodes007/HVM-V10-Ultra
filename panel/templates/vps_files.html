@@ -1,0 +1,1017 @@
+{% extends "base.html" %}
+{% block title %}File Manager - {{ vps.hostname or vps.container_name }} - {{ panel_name }}{% endblock %}
+{% block header_title %}File Manager - {{ vps.hostname or vps.container_name }}{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_list') }}" class="breadcrumb-item">My VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_detail', vps_id=vps.id) }}" class="breadcrumb-item">{{ vps.hostname or vps.container_name }}</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">File Manager</span>
+</div>
+{% endblock %}
+{% block content %}
+
+{% if status == 'running' %}
+    <!-- running - normal -->
+{% elif status == 'unknown' %}
+<div class="alert alert-info">
+    <i class="fas fa-info-circle"></i>
+    VPS status is unknown. Attempting to open File Manager (connection may fail if VPS is stopped).
+</div>
+{% else %}
+<div class="alert alert-warning">
+    <i class="fas fa-exclamation-triangle"></i>
+    VPS is not running. File manager requires the VPS to be running.
+</div>
+{% endif %}
+
+{% if status == 'running' or status == 'unknown' %}
+
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+        <h3 style="margin: 0;"><i class="fas fa-folder-open"></i> File Manager</h3>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button class="btn btn-primary" onclick="showUploadModal()" title="Upload files">
+                <i class="fas fa-upload"></i> Upload
+            </button>
+            <button class="btn btn-success" onclick="showMkdirModal()" title="Create new folder">
+                <i class="fas fa-folder-plus"></i> New Folder
+            </button>
+            <button class="btn btn-outline" onclick="showSearchModal()" title="Search files">
+                <i class="fas fa-search"></i> Search
+            </button>
+            <button class="btn btn-outline" onclick="refreshFiles()" title="Refresh file list">
+                <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div style="background: var(--bg-secondary); padding: 0.75rem; border-radius: 8px; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <div id="pathBreadcrumb" style="flex: 1; display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; min-width: 200px;">
+            <i class="fas fa-folder" style="color: var(--accent-primary);"></i>
+            <span class="path-segment" onclick="navigateTo(ROOT_PATH)" style="cursor: pointer; color: var(--accent-primary);">/root</span>
+        </div>
+        <div id="selectionInfo" style="display: none; padding: 0.5rem; background: var(--accent-primary); color: white; border-radius: 4px; font-size: 0.875rem;">
+            <span id="selectionCount">0</span> selected
+            <button class="btn-icon" onclick="clearSelection()" style="margin-left: 0.5rem; color: white;" title="Clear selection">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div id="bulkActions" style="display: none; gap: 0.5rem;">
+            <button class="btn btn-sm btn-primary" onclick="downloadSelected()" title="Download selected">
+                <i class="fas fa-download"></i>
+            </button>
+            <button class="btn btn-sm btn-outline" onclick="compressSelected()" title="Compress selected">
+                <i class="fas fa-file-archive"></i>
+            </button>
+            <button class="btn btn-sm btn-danger" onclick="deleteSelected()" title="Delete selected">
+                <i class="fas fa-trash"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- File List -->
+    <div id="fileListWrapper" style="position: relative;">
+        <div id="fileList" class="file-list-container"
+             ondrop="handleDrop(event)"
+             ondragover="handleDragOver(event)"
+             ondragleave="handleDragLeave(event)">
+            <div style="text-align: center; padding: 3rem; color: var(--text-secondary);">
+                <i class="fas fa-spinner fa-spin" style="font-size: 2rem; margin-bottom: 1rem;"></i>
+                <p>Loading files...</p>
+            </div>
+        </div>
+        <div id="dropOverlay" class="drop-overlay">
+            <div class="drop-message">
+                <i class="fas fa-cloud-upload-alt" style="font-size: 3rem; margin-bottom: 1rem;"></i>
+                <p style="font-size: 1.25rem; font-weight: 600;">Drop files here to upload</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Upload Modal -->
+<div id="uploadModal" class="modal">
+    <div class="modal-content" style="max-width: 600px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-upload"></i> Upload Files</h3>
+            <button class="modal-close" onclick="closeUploadModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="upload-area" onclick="document.getElementById('fileInput').click()"
+                 ondrop="handleModalDrop(event)" ondragover="event.preventDefault()">
+                <i class="fas fa-cloud-upload-alt" style="font-size: 3rem; color: var(--accent-primary); margin-bottom: 1rem;"></i>
+                <p style="font-size: 1.1rem; margin-bottom: 0.5rem;">Click to select files or drag & drop</p>
+                <p style="font-size: 0.875rem; color: var(--text-secondary);">Multiple files supported</p>
+                <input type="file" id="fileInput" multiple style="display: none;" onchange="handleFileSelect(event)">
+            </div>
+            <div id="fileQueue" style="margin-top: 1rem; max-height: 200px; overflow-y: auto;"></div>
+            <div class="form-group" style="margin-top: 1rem;">
+                <label>Upload to</label>
+                <input type="text" id="uploadPath" readonly
+                       style="width: 100%; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-tertiary);">
+            </div>
+            <div id="uploadProgress" style="display: none; margin-top: 1rem;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                    <span id="uploadStatus">Uploading...</span>
+                    <span id="uploadPercent">0%</span>
+                </div>
+                <div class="progress-bar">
+                    <div id="uploadProgressBar" class="progress-fill"></div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeUploadModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="uploadFiles()" id="uploadBtn">
+                <i class="fas fa-upload"></i> Upload
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Create Directory Modal -->
+<div id="mkdirModal" class="modal">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-folder-plus"></i> Create Directory</h3>
+            <button class="modal-close" onclick="closeMkdirModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Directory Name</label>
+                <input type="text" id="dirName" placeholder="new-folder"
+                       style="width: 100%; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-secondary);">
+            </div>
+            <div class="form-group">
+                <label>Create in</label>
+                <input type="text" id="mkdirPath" readonly
+                       style="width: 100%; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-tertiary);">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeMkdirModal()">Cancel</button>
+            <button class="btn btn-success" onclick="createDirectory()">
+                <i class="fas fa-folder-plus"></i> Create
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Modal -->
+<div id="renameModal" class="modal">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-edit"></i> Rename</h3>
+            <button class="modal-close" onclick="closeRenameModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>New Name</label>
+                <input type="text" id="newName"
+                       style="width: 100%; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-secondary);">
+            </div>
+            <input type="hidden" id="renameOldPath">
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeRenameModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="renameFile()">
+                <i class="fas fa-check"></i> Rename
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- File Editor Modal -->
+<div id="editorModal" class="modal">
+    <div class="modal-content" style="max-width: 90%; max-height: 90vh;">
+        <div class="modal-header">
+            <h3><i class="fas fa-edit"></i> Edit File: <span id="editorFileName"></span></h3>
+            <button class="modal-close" onclick="closeEditorModal()">&times;</button>
+        </div>
+        <div class="modal-body" style="padding: 0;">
+            <textarea id="fileEditor"
+                      style="width: 100%; height: 60vh; padding: 1rem; font-family: 'Courier New', monospace;
+                             font-size: 14px; border: none; background: var(--bg-secondary);
+                             color: var(--text-primary); resize: none;"></textarea>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeEditorModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="saveFile()">
+                <i class="fas fa-save"></i> Save
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Permissions Modal -->
+<div id="permissionsModal" class="modal">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-lock"></i> Change Permissions</h3>
+            <button class="modal-close" onclick="closePermissionsModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>File: <span id="permFileName"></span></label>
+            </div>
+            <div class="form-group">
+                <label>Permissions (Octal)</label>
+                <input type="text" id="permValue" placeholder="755" maxlength="3" pattern="[0-7]{3}"
+                       style="width: 100%; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-secondary);">
+                <small style="color: var(--text-secondary); display: block; margin-top: 0.5rem;">
+                    Common values: 644 (rw-r--r--), 755 (rwxr-xr-x), 777 (rwxrwxrwx)
+                </small>
+            </div>
+            <input type="hidden" id="permFilePath">
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closePermissionsModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="changePermissions()">
+                <i class="fas fa-check"></i> Apply
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Search Modal -->
+<div id="searchModal" class="modal">
+    <div class="modal-content" style="max-width: 700px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-search"></i> Search Files</h3>
+            <button class="modal-close" onclick="closeSearchModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Search Query</label>
+                <input type="text" id="searchQuery" placeholder="Enter filename..."
+                       style="width: 100%; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-secondary);"
+                       onkeypress="if(event.key==='Enter') searchFiles()">
+            </div>
+            <div id="searchResults" style="max-height: 400px; overflow-y: auto; margin-top: 1rem;"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeSearchModal()">Close</button>
+            <button class="btn btn-primary" onclick="searchFiles()">
+                <i class="fas fa-search"></i> Search
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Compress Modal -->
+<div id="compressModal" class="modal">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-file-archive"></i> Create Archive</h3>
+            <button class="modal-close" onclick="closeCompressModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Archive Name</label>
+                <input type="text" id="archiveName" placeholder="archive.tar.gz" value="archive.tar.gz"
+                       style="width: 100%; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-secondary);">
+            </div>
+            <div class="form-group">
+                <label>Files to compress: <span id="compressCount"></span></label>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeCompressModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="compressFiles()">
+                <i class="fas fa-file-archive"></i> Create Archive
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0; top: 0;
+    width: 100%; height: 100%;
+    background-color: rgba(0,0,0,0.5);
+    backdrop-filter: blur(4px);
+    animation: fadeIn 0.2s;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.modal-content {
+    background-color: var(--bg-primary);
+    margin: 5% auto;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    max-width: 600px;
+    animation: slideDown 0.3s;
+}
+@keyframes slideDown {
+    from { transform: translateY(-50px); opacity: 0; }
+    to   { transform: translateY(0);     opacity: 1; }
+}
+
+.modal-header {
+    padding: 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.modal-header h3 { margin: 0; font-size: 1.25rem; }
+
+.modal-close {
+    background: none; border: none;
+    font-size: 1.5rem; cursor: pointer;
+    color: var(--text-secondary);
+    padding: 0; width: 30px; height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 4px; transition: all 0.2s;
+}
+.modal-close:hover { background: var(--bg-secondary); color: var(--text-primary); }
+
+.modal-body  { padding: 1.5rem; }
+.modal-footer {
+    padding: 1rem 1.5rem;
+    border-top: 1px solid var(--border-color);
+    display: flex; justify-content: flex-end; gap: 0.5rem;
+}
+
+.file-list-container { min-height: 400px; position: relative; }
+
+.file-table { width: 100%; border-collapse: collapse; }
+.file-table th {
+    background: var(--bg-secondary);
+    padding: 0.75rem; text-align: left;
+    font-weight: 600;
+    border-bottom: 2px solid var(--border-color);
+    position: sticky; top: 0; z-index: 10;
+}
+.file-table td { padding: 0.75rem; border-bottom: 1px solid var(--border-color); }
+.file-table tr { transition: background 0.2s; }
+.file-table tr:hover { background: var(--bg-secondary); }
+.file-table tr.selected { background: rgba(59,130,246,0.1); }
+
+.file-icon { width: 20px; text-align: center; margin-right: 0.5rem; }
+.file-name {
+    display: flex; align-items: center;
+    cursor: pointer; color: var(--text-primary); user-select: none;
+}
+.file-name:hover { color: var(--accent-primary); }
+
+.file-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.file-actions button { padding: 0.25rem 0.5rem; font-size: 0.875rem; }
+
+.path-segment { padding: 0.25rem 0.5rem; border-radius: 4px; transition: background 0.2s; }
+.path-segment:hover { background: var(--bg-tertiary); }
+
+.upload-area {
+    border: 2px dashed var(--border-color);
+    border-radius: 8px; padding: 3rem;
+    text-align: center; cursor: pointer; transition: all 0.3s;
+}
+.upload-area:hover { border-color: var(--accent-primary); background: var(--bg-secondary); }
+
+.drop-overlay {
+    display: none;
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(59,130,246,0.9);
+    border-radius: 8px; z-index: 100;
+    pointer-events: none;
+}
+.drop-overlay.active {
+    display: flex; align-items: center; justify-content: center;
+}
+.drop-message { color: white; text-align: center; }
+
+.progress-bar {
+    width: 100%; height: 8px;
+    background: var(--bg-secondary);
+    border-radius: 4px; overflow: hidden;
+}
+.progress-fill {
+    height: 100%; background: var(--accent-primary);
+    transition: width 0.3s; width: 0%;
+}
+
+.file-queue-item {
+    display: flex; align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem; background: var(--bg-secondary);
+    border-radius: 4px; margin-bottom: 0.5rem;
+}
+
+.btn-icon {
+    background: none; border: none; cursor: pointer;
+    padding: 0.25rem; color: var(--text-secondary); transition: color 0.2s;
+}
+.btn-icon:hover { color: var(--text-primary); }
+
+.context-menu {
+    position: fixed;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    padding: 0.5rem 0; z-index: 1001; min-width: 180px;
+}
+.context-menu-item {
+    padding: 0.5rem 1rem; cursor: pointer;
+    display: flex; align-items: center; gap: 0.75rem; transition: background 0.2s;
+}
+.context-menu-item:hover { background: var(--bg-secondary); }
+.context-menu-item i { width: 16px; }
+
+.search-result-item {
+    padding: 0.75rem;
+    border: 1px solid var(--border-color);
+    border-radius: 4px; margin-bottom: 0.5rem;
+    cursor: pointer; transition: all 0.2s;
+}
+.search-result-item:hover { background: var(--bg-secondary); border-color: var(--accent-primary); }
+
+.checkbox-cell { width: 40px; text-align: center; }
+.file-checkbox { cursor: pointer; width: 18px; height: 18px; }
+</style>
+
+<script>
+/* ── ✅ FIX: VPS ID Jinja2 থেকে সরাসরি নেওয়া, string concat নয় ── */
+const VPS_ID   = {{ vps.id | int }};
+const ROOT_PATH = '/root';
+
+let currentPath  = ROOT_PATH;
+let selectedFiles = new Set();
+let fileQueue     = [];
+let currentEditFile = null;
+let contextMenu   = null;
+
+/* ── ✅ FIX: সব API URL একটা function দিয়ে build করা ── */
+function apiUrl(endpoint) {
+    return '/vps/' + VPS_ID + '/files/' + endpoint;
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    loadFiles(ROOT_PATH);
+});
+
+/* ── Path helpers ─────────────────────────────────────── */
+function joinPath(base, name) {
+    return (base.replace(/\/+$/, '') + '/' + name).replace(/\/+/g, '/');
+}
+
+function getParentPath(path) {
+    if (path === ROOT_PATH || path === '/') return ROOT_PATH;
+    const parent = path.substring(0, path.lastIndexOf('/'));
+    if (!parent || parent === '') return ROOT_PATH;
+    return parent;
+}
+
+/* ── Load files ──────────────────────────────────────── */
+function loadFiles(path) {
+    currentPath = path;
+    document.getElementById('fileList').innerHTML =
+        '<div style="text-align:center;padding:3rem;color:var(--text-secondary);">' +
+        '<i class="fas fa-spinner fa-spin" style="font-size:2rem;margin-bottom:1rem;"></i>' +
+        '<p>Loading files...</p></div>';
+
+    const _ac = new AbortController(); const _to = setTimeout(() => _ac.abort(), 45000);
+    fetch(apiUrl('browse'), {               // ✅ /vps/123/files/browse
+        signal: _ac.signal,
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ path: path })
+    })
+    .then(r => { clearTimeout(_to); return r.json().catch(() => ({success:false, error:'Server error (HTTP ' + r.status + ')'})); })
+    .then(data => {
+        if (data.success) {
+            displayFiles(data.files, data.path);
+            updateBreadcrumb(data.path);
+            clearSelection();
+        } else {
+            showError(data.error || 'Failed to load files');
+        }
+    })
+    .catch(err => { clearTimeout(_to); showError(err && err.name === 'AbortError' ? 'Timed out. The panel cannot reach this VPS over SSH (private IP route / sshd root password login).' : 'Failed to load files: ' + err); });
+}
+
+/* ── Display files ───────────────────────────────────── */
+function displayFiles(files, path) {
+    if (!files || files.length === 0) {
+        document.getElementById('fileList').innerHTML =
+            '<div style="text-align:center;padding:3rem;color:var(--text-secondary);">' +
+            '<i class="fas fa-folder-open" style="font-size:2rem;margin-bottom:1rem;"></i>' +
+            '<p>This directory is empty</p></div>';
+        return;
+    }
+
+    let html = '<table class="file-table"><thead><tr>' +
+        '<th class="checkbox-cell"><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)"></th>' +
+        '<th>Name</th><th>Size</th><th>Modified</th><th>Permissions</th><th>Owner</th><th>Actions</th>' +
+        '</tr></thead><tbody>';
+
+    if (path !== ROOT_PATH && path !== '/') {
+        const parentPath = getParentPath(path);
+        html += `<tr><td></td><td colspan="6">
+            <div class="file-name" onclick="navigateTo('${esc(parentPath)}')">
+                <i class="fas fa-level-up-alt file-icon"></i><span>..</span>
+            </div></td></tr>`;
+    }
+
+    files.forEach(file => {
+        const fullPath  = joinPath(path, file.name);
+        const icon      = file.is_dir ? 'fa-folder' : getFileIcon(file.name);
+        const iconColor = file.is_dir ? 'var(--accent-primary)' : 'var(--text-secondary)';
+        const sp        = esc(fullPath);   // safe for onclick single-quote attrs
+        const sn        = esc(file.name);
+        const sperm     = esc(file.permissions || '');
+
+        html += `<tr data-path="${escHtml(fullPath)}" data-isdir="${file.is_dir}" data-name="${escHtml(file.name)}">
+            <td class="checkbox-cell">
+                <input type="checkbox" class="file-checkbox"
+                    data-path="${escHtml(fullPath)}" onchange="toggleFileSelection(this)">
+            </td>
+            <td>
+                <div class="file-name"
+                    onclick="${file.is_dir ? `navigateTo('${sp}')` : `editFile('${sp}')`}"
+                    oncontextmenu="showContextMenu(event,'${sp}',${file.is_dir})">
+                    <i class="fas ${icon} file-icon" style="color:${iconColor};"></i>
+                    <span>${escHtml(file.name)}</span>
+                </div>
+            </td>
+            <td>${escHtml(file.size)}</td>
+            <td>${escHtml(file.modified)}</td>
+            <td><code style="font-size:.875rem;">${escHtml(file.permissions || '')}</code></td>
+            <td>${escHtml(file.owner || '')}</td>
+            <td>
+                <div class="file-actions">
+                    ${!file.is_dir ? `<button class="btn btn-sm btn-primary" onclick="editFile('${sp}')" title="Edit"><i class="fas fa-edit"></i></button>` : ''}
+                    ${!file.is_dir ? `<button class="btn btn-sm btn-success" onclick="downloadFile('${sp}')" title="Download"><i class="fas fa-download"></i></button>` : ''}
+                    ${file.name.match(/\.(tar\.gz|tgz|tar|zip)$/i) ? `<button class="btn btn-sm btn-info" onclick="extractArchive('${sp}')" title="Extract"><i class="fas fa-file-archive"></i></button>` : ''}
+                    <button class="btn btn-sm btn-outline" onclick="showRenameModal('${sp}','${sn}')" title="Rename"><i class="fas fa-i-cursor"></i></button>
+                    <button class="btn btn-sm btn-outline" onclick="showPermissionsModal('${sp}','${sn}','${sperm}')" title="Permissions"><i class="fas fa-lock"></i></button>
+                    <button class="btn btn-sm btn-danger"  onclick="deleteFile('${sp}',${file.is_dir})" title="Delete"><i class="fas fa-trash"></i></button>
+                </div>
+            </td>
+        </tr>`;
+    });
+
+    html += '</tbody></table>';
+    document.getElementById('fileList').innerHTML = html;
+}
+
+/* ── Escape helpers ──────────────────────────────────── */
+function escHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+// For single-quote onclick attrs
+function esc(str) {
+    return String(str || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+}
+
+/* ── File icon map ───────────────────────────────────── */
+function getFileIcon(filename) {
+    const ext = (filename.split('.').pop() || '').toLowerCase();
+    return ({
+        txt:'fa-file-alt', pdf:'fa-file-pdf',
+        doc:'fa-file-word', docx:'fa-file-word',
+        xls:'fa-file-excel', xlsx:'fa-file-excel',
+        ppt:'fa-file-powerpoint', pptx:'fa-file-powerpoint',
+        zip:'fa-file-archive', tar:'fa-file-archive', gz:'fa-file-archive', rar:'fa-file-archive',
+        jpg:'fa-file-image', jpeg:'fa-file-image', png:'fa-file-image', gif:'fa-file-image', svg:'fa-file-image',
+        mp4:'fa-file-video', avi:'fa-file-video', mkv:'fa-file-video',
+        mp3:'fa-file-audio', wav:'fa-file-audio',
+        js:'fa-file-code', py:'fa-file-code', html:'fa-file-code', css:'fa-file-code',
+        php:'fa-file-code', json:'fa-file-code', sh:'fa-file-code', yaml:'fa-file-code', yml:'fa-file-code'
+    })[ext] || 'fa-file';
+}
+
+/* ── Breadcrumb ──────────────────────────────────────── */
+function updateBreadcrumb(path) {
+    const parts = path.split('/').filter(p => p);
+    let html = '<i class="fas fa-folder" style="color:var(--accent-primary);margin-right:.5rem;"></i>';
+    html += `<span class="path-segment" onclick="navigateTo(ROOT_PATH)" style="cursor:pointer;color:var(--accent-primary);">~</span>`;
+    let built = '';
+    parts.forEach((part, i) => {
+        built += '/' + part;
+        const isLast = i === parts.length - 1;
+        const nav = esc(built);
+        html += `<span style="color:var(--text-secondary);padding:0 2px;">/</span>`;
+        html += `<span class="path-segment" onclick="navigateTo('${nav}')" style="cursor:pointer;color:${isLast ? 'var(--text-primary)' : 'var(--accent-primary)'};">${escHtml(part)}</span>`;
+    });
+    document.getElementById('pathBreadcrumb').innerHTML = html;
+}
+
+function navigateTo(path) {
+    if (!path || path === '/') path = ROOT_PATH;
+    loadFiles(path);
+}
+
+function refreshFiles() { loadFiles(currentPath); }
+
+/* ── Selection ───────────────────────────────────────── */
+function toggleSelectAll(cb) {
+    document.querySelectorAll('.file-checkbox').forEach(c => {
+        c.checked = cb.checked;
+        toggleFileSelection(c);
+    });
+}
+
+function toggleFileSelection(cb) {
+    const path = cb.dataset.path;
+    if (cb.checked) selectedFiles.add(path);
+    else {
+        selectedFiles.delete(path);
+        const sa = document.getElementById('selectAll');
+        if (sa) sa.checked = false;
+    }
+    updateSelectionUI();
+}
+
+function updateSelectionUI() {
+    const count = selectedFiles.size;
+    document.getElementById('selectionInfo').style.display = count > 0 ? 'flex'   : 'none';
+    document.getElementById('bulkActions').style.display   = count > 0 ? 'flex'   : 'none';
+    if (count > 0) document.getElementById('selectionCount').textContent = count;
+    document.querySelectorAll('.file-checkbox').forEach(cb => {
+        const row = cb.closest('tr');
+        if (row) row.classList.toggle('selected', cb.checked);
+    });
+}
+
+function clearSelection() {
+    selectedFiles.clear();
+    document.querySelectorAll('.file-checkbox').forEach(cb => cb.checked = false);
+    const sa = document.getElementById('selectAll');
+    if (sa) sa.checked = false;
+    updateSelectionUI();
+}
+
+/* ── Drag & Drop ─────────────────────────────────────── */
+function handleDragOver(e)  { e.preventDefault(); e.stopPropagation(); document.getElementById('dropOverlay').classList.add('active'); }
+function handleDragLeave(e) { e.preventDefault(); e.stopPropagation(); if (e.target.id==='fileList') document.getElementById('dropOverlay').classList.remove('active'); }
+function handleDrop(e) {
+    e.preventDefault(); e.stopPropagation();
+    document.getElementById('dropOverlay').classList.remove('active');
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length > 0) { fileQueue = files; showUploadModal(); updateFileQueue(); }
+}
+function handleModalDrop(e) {
+    e.preventDefault(); e.stopPropagation();
+    fileQueue = fileQueue.concat(Array.from(e.dataTransfer.files));
+    updateFileQueue();
+}
+function handleFileSelect(e) {
+    fileQueue = fileQueue.concat(Array.from(e.target.files));
+    updateFileQueue();
+}
+
+function updateFileQueue() {
+    const qDiv = document.getElementById('fileQueue');
+    if (!fileQueue.length) { qDiv.innerHTML = ''; return; }
+    let html = '<div style="margin-bottom:.5rem;font-weight:600;">Files to upload:</div>';
+    fileQueue.forEach((f, i) => {
+        html += `<div class="file-queue-item">
+            <span><i class="fas fa-file"></i> ${escHtml(f.name)} (${formatBytes(f.size)})</span>
+            <button class="btn-icon" onclick="removeFromQueue(${i})" title="Remove"><i class="fas fa-times"></i></button>
+        </div>`;
+    });
+    qDiv.innerHTML = html;
+}
+
+function removeFromQueue(i) { fileQueue.splice(i,1); updateFileQueue(); }
+
+function formatBytes(b) {
+    if (!b) return '0 B';
+    const k = 1024, s = ['B','KB','MB','GB'], i = Math.floor(Math.log(b)/Math.log(k));
+    return Math.round(b/Math.pow(k,i)*100)/100+' '+s[i];
+}
+
+/* ── Upload ──────────────────────────────────────────── */
+function showUploadModal() {
+    document.getElementById('uploadPath').value = currentPath;
+    document.getElementById('uploadModal').style.display = 'block';
+    updateFileQueue();
+}
+
+function closeUploadModal() {
+    document.getElementById('uploadModal').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+    fileQueue = []; updateFileQueue();
+    document.getElementById('uploadProgress').style.display = 'none';
+    document.getElementById('uploadProgressBar').style.width = '0%';
+}
+
+async function uploadFiles() {
+    if (!fileQueue.length) { showError('Please select files to upload'); return; }
+    const btn = document.getElementById('uploadBtn');
+    btn.disabled = true;
+    document.getElementById('uploadProgress').style.display = 'block';
+    let uploaded = 0;
+    for (const file of fileQueue) {
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('path', currentPath);
+            document.getElementById('uploadStatus').textContent = `Uploading ${file.name}...`;
+            const res  = await fetch(apiUrl('upload'), { method:'POST', body: fd });  // ✅
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error);
+            uploaded++;
+            const pct = Math.round((uploaded/fileQueue.length)*100);
+            document.getElementById('uploadPercent').textContent = pct+'%';
+            document.getElementById('uploadProgressBar').style.width = pct+'%';
+        } catch(e) { showError(`Failed to upload ${file.name}: ${e.message}`); }
+    }
+    btn.disabled = false;
+    closeUploadModal(); refreshFiles();
+    showSuccess(`Successfully uploaded ${uploaded} of ${fileQueue.length} files`);
+}
+
+/* ── Download ────────────────────────────────────────── */
+function downloadFile(path) {
+    fetch(apiUrl('download'), {                                    // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ path })
+    })
+    .then(r => { if (r.ok) return r.blob(); throw new Error('Download failed'); })
+    .then(blob => {
+        const url = URL.createObjectURL(blob);
+        const a   = document.createElement('a');
+        a.href = url; a.download = path.split('/').pop();
+        document.body.appendChild(a); a.click();
+        URL.revokeObjectURL(url); document.body.removeChild(a);
+        showSuccess('File downloaded successfully');
+    })
+    .catch(e => showError('Download failed: '+e));
+}
+
+function downloadSelected() { selectedFiles.forEach(p => downloadFile(p)); }
+
+/* ── Delete ──────────────────────────────────────────── */
+function deleteFile(path, isDir) {
+    if (!confirm(`Delete this ${isDir?'directory':'file'}?\n\n${path}\n\nThis cannot be undone.`)) return;
+    fetch(apiUrl('delete'), {                                      // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ path, is_dir: isDir })
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) { refreshFiles(); showSuccess(data.message); } else showError(data.error); })
+    .catch(e => showError('Delete failed: '+e));
+}
+
+function deleteSelected() {
+    if (!selectedFiles.size) return;
+    if (!confirm(`Delete ${selectedFiles.size} selected items? This cannot be undone.`)) return;
+    let done = 0;
+    const total = selectedFiles.size;
+    selectedFiles.forEach(path => {
+        const row   = document.querySelector(`[data-path="${path.replace(/"/g,'&quot;')}"]`);
+        const isDir = row ? row.dataset.isdir === 'true' : false;
+        fetch(apiUrl('delete'), {                                  // ✅
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ path, is_dir: isDir })
+        })
+        .then(r => r.json())
+        .then(data => { if (data.success && ++done === total) { refreshFiles(); showSuccess(`Deleted ${done} items`); } });
+    });
+}
+
+/* ── Rename ──────────────────────────────────────────── */
+function showRenameModal(oldPath, oldName) {
+    document.getElementById('renameOldPath').value = oldPath;
+    document.getElementById('newName').value        = oldName;
+    document.getElementById('renameModal').style.display = 'block';
+    setTimeout(() => document.getElementById('newName').focus(), 100);
+}
+function closeRenameModal() { document.getElementById('renameModal').style.display = 'none'; }
+
+function renameFile() {
+    const oldPath = document.getElementById('renameOldPath').value;
+    const newName = document.getElementById('newName').value.trim();
+    if (!newName) { showError('Please enter a new name'); return; }
+    fetch(apiUrl('rename'), {                                      // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ old_path: oldPath, new_name: newName })
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) { closeRenameModal(); refreshFiles(); showSuccess(data.message); } else showError(data.error); })
+    .catch(e => showError('Rename failed: '+e));
+}
+
+/* ── Mkdir ───────────────────────────────────────────── */
+function showMkdirModal() {
+    document.getElementById('mkdirPath').value = currentPath;
+    document.getElementById('mkdirModal').style.display = 'block';
+    setTimeout(() => document.getElementById('dirName').focus(), 100);
+}
+function closeMkdirModal() { document.getElementById('mkdirModal').style.display='none'; document.getElementById('dirName').value=''; }
+
+function createDirectory() {
+    const name = document.getElementById('dirName').value.trim();
+    if (!name) { showError('Please enter a directory name'); return; }
+    fetch(apiUrl('mkdir'), {                                       // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ path: currentPath, name })
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) { closeMkdirModal(); refreshFiles(); showSuccess(data.message); } else showError(data.error); })
+    .catch(e => showError('Create directory failed: '+e));
+}
+
+/* ── File Editor ─────────────────────────────────────── */
+function editFile(path) {
+    fetch(apiUrl('read'), {                                        // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ path })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            currentEditFile = path;
+            document.getElementById('editorFileName').textContent = path.split('/').pop();
+            document.getElementById('fileEditor').value = data.content;
+            document.getElementById('editorModal').style.display = 'block';
+        } else showError(data.error);
+    })
+    .catch(e => showError('Failed to read file: '+e));
+}
+function closeEditorModal() { document.getElementById('editorModal').style.display='none'; currentEditFile=null; }
+
+function saveFile() {
+    if (!currentEditFile) return;
+    fetch(apiUrl('write'), {                                       // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ path: currentEditFile, content: document.getElementById('fileEditor').value })
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) { closeEditorModal(); showSuccess(data.message); } else showError(data.error); })
+    .catch(e => showError('Failed to save file: '+e));
+}
+
+/* ── Permissions ─────────────────────────────────────── */
+function showPermissionsModal(path, name, currentPerms) {
+    document.getElementById('permFilePath').value   = path;
+    document.getElementById('permFileName').textContent = name;
+    let octal = '644';
+    if (currentPerms && currentPerms.length >= 10) {
+        const p = currentPerms.substring(1);
+        const d = [0,0,0];
+        for (let i=0; i<9; i++) {
+            if (p[i]!=='-') { const g=Math.floor(i/3), b=i%3; d[g] += b===0?4:b===1?2:1; }
+        }
+        octal = d.join('');
+    }
+    document.getElementById('permValue').value = octal;
+    document.getElementById('permissionsModal').style.display = 'block';
+}
+function closePermissionsModal() { document.getElementById('permissionsModal').style.display='none'; }
+
+function changePermissions() {
+    const path  = document.getElementById('permFilePath').value;
+    const perms = document.getElementById('permValue').value.trim();
+    if (!/^[0-7]{3}$/.test(perms)) { showError('Invalid permissions format. Use 3 octal digits (e.g., 755)'); return; }
+    fetch(apiUrl('chmod'), {                                       // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ path, permissions: perms })
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) { closePermissionsModal(); refreshFiles(); showSuccess(data.message); } else showError(data.error); })
+    .catch(e => showError('Failed to change permissions: '+e));
+}
+
+/* ── Search ──────────────────────────────────────────── */
+function showSearchModal() {
+    document.getElementById('searchModal').style.display='block';
+    setTimeout(() => document.getElementById('searchQuery').focus(), 100);
+}
+function closeSearchModal() {
+    document.getElementById('searchModal').style.display='none';
+    document.getElementById('searchQuery').value='';
+    document.getElementById('searchResults').innerHTML='';
+}
+
+function searchFiles() {
+    const q = document.getElementById('searchQuery').value.trim();
+    if (!q) { showError('Please enter a search query'); return; }
+    document.getElementById('searchResults').innerHTML='<div style="text-align:center;padding:2rem;"><i class="fas fa-spinner fa-spin"></i> Searching...</div>';
+    fetch(apiUrl('search'), {                                      // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ query: q, path: currentPath })
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) displaySearchResults(data.results); else showError(data.error); })
+    .catch(e => showError('Search failed: '+e));
+}
+
+function displaySearchResults(results) {
+    const div = document.getElementById('searchResults');
+    if (!results.length) { div.innerHTML='<div style="text-align:center;padding:2rem;color:var(--text-secondary);">No results found</div>'; return; }
+    let html = `<div style="margin-bottom:1rem;font-weight:600;">Found ${results.length} results:</div>`;
+    results.forEach(r => {
+        html += `<div class="search-result-item" onclick="navigateToFile('${esc(r.path)}','${esc(r.directory)}')">
+            <div style="font-weight:600;"><i class="fas fa-file"></i> ${escHtml(r.name)}</div>
+            <div style="font-size:.875rem;color:var(--text-secondary);margin-top:.25rem;">${escHtml(r.directory)}</div>
+        </div>`;
+    });
+    div.innerHTML = html;
+}
+
+function navigateToFile(filePath, directory) { closeSearchModal(); navigateTo(directory); }
+
+/* ── Compress ────────────────────────────────────────── */
+function compressSelected() {
+    if (!selectedFiles.size) { showError('Please select files to compress'); return; }
+    document.getElementById('compressCount').textContent = `${selectedFiles.size} items`;
+    document.getElementById('compressModal').style.display='block';
+}
+function closeCompressModal() { document.getElementById('compressModal').style.display='none'; }
+
+function compressFiles() {
+    const name = document.getElementById('archiveName').value.trim();
+    if (!name) { showError('Please enter an archive name'); return; }
+    fetch(apiUrl('compress'), {                                    // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ paths: Array.from(selectedFiles), name, current_dir: currentPath })
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) { closeCompressModal(); clearSelection(); refreshFiles(); showSuccess(data.message); } else showError(data.error); })
+    .catch(e => showError('Compression failed: '+e));
+}
+
+/* ── Extract ─────────────────────────────────────────── */
+function extractArchive(path) {
+    if (!confirm(`Extract archive ${path.split('/').pop()}?`)) return;
+    fetch(apiUrl('extract'), {                                     // ✅
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ path })
+    })
+    .then(r => r.json())
+    .then(data => { if (data.success) { refreshFiles(); showSuccess(data.message); } else showError(data.error); })
+    .catch(e => showError('Extraction failed: '+e));
+}
+
+/* ── Context Menu ────────────────────────────────────── */
+function showContextMenu(e, path, isDir) {
+    e.preventDefault();
+    if (contextMenu) contextMenu.remove();
+    contextMenu = document.createElement('div');
+    contextMenu.className = 'context-menu';
+    contextMenu.style.left = e.pageX+'px';
+    contextMenu.style.top  = e.pageY+'px';
+
+    const items = [
+        { icon:'fa-edit',         text:'Edit',        action:()=>editFile(path),                                        show:!isDir },
+        { icon:'fa-download',     text:'Download',    action:()=>downloadFile(path),                                    show:!isDir },
+        { icon:'fa-i-cursor',     text:'Rename',      action:()=>showRenameModal(path, path.split('/').pop()),          show:true },
+        { icon:'fa-lock',         text:'Permissions', action:()=>showPermissionsModal(path, path.split('/').pop(), ''), show:true },
+        { icon:'fa-file-archive', text:'Extract',     action:()=>extractArchive(path), show:!isDir && !!path.match(/\.(tar\.gz|tgz|tar|zip)$/i) },
+        { icon:'fa-trash',        text:'Delete',      action:()=>deleteFile(path, isDir),                               show:true }
+    ];
+
+    items.forEach(item => {
+        if (!item.show) return;
+        const mi = document.createElement('div');
+        mi.className = 'context-menu-item';
+        mi.innerHTML = `<i class="fas ${item.icon}"></i><span>${item.text}</span>`;
+        mi.onclick   = () => { item.action(); closeContextMenu(); };
+        contextMenu.appendChild(mi);
+    });
+
+    document.body.appendChild(contextMenu);
+    setTimeout(() => document.addEventListener('click', closeContextMenu), 0);
+}
+function closeContextMenu() {
+    if (contextMenu) { contextMenu.remove(); contextMenu=null; }
+    document.removeEventListener('click', closeContextMenu);
+}
+
+/* ── Notifications ───────────────────────────────────── */
+function showSuccess(msg) { if (typeof showToast==='function') showToast(msg,'success'); else alert(msg); }
+function showError(msg)   { if (typeof showToast==='function') showToast(msg,'danger');  else alert('Error: '+msg); }
+
+/* ── Close on backdrop click ─────────────────────────── */
+window.onclick = e => { if (e.target.classList.contains('modal')) e.target.style.display='none'; };
+
+/* ── Keyboard shortcuts ──────────────────────────────── */
+document.addEventListener('keydown', e => {
+    if ((e.ctrlKey||e.metaKey) && e.key==='a' && !e.target.matches('input,textarea')) {
+        e.preventDefault();
+        const sa = document.getElementById('selectAll');
+        if (sa) { sa.checked=true; toggleSelectAll(sa); }
+    }
+    if (e.key==='Delete' && selectedFiles.size && !e.target.matches('input,textarea')) { e.preventDefault(); deleteSelected(); }
+    if (e.key==='Escape') { document.querySelectorAll('.modal').forEach(m=>m.style.display='none'); closeContextMenu(); }
+    if (e.key==='F5')     { e.preventDefault(); refreshFiles(); }
+});
+</script>
+
+{% endif %}
+{% endblock %}

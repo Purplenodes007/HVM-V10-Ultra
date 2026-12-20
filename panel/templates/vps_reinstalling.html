@@ -1,0 +1,661 @@
+{% extends "base.html" %}
+
+{% block title %}Reinstalling {{ vps.hostname or vps.container_name }} - {{ panel_name }}{% endblock %}
+
+{% block header_title %}VPS Reinstallation{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_list') }}" class="breadcrumb-item">My VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_detail', vps_id=vps.id) }}" class="breadcrumb-item">{{ vps.hostname or vps.container_name }}</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Reinstalling</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+    .installation-container {
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 2rem 1rem;
+    }
+
+    .installation-card {
+        background: var(--card-bg);
+        border-radius: 1rem;
+        padding: 3rem 2rem;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        text-align: center;
+    }
+
+    .installation-icon {
+        width: 120px;
+        height: 120px;
+        margin: 0 auto 2rem;
+        background: linear-gradient(135deg, #f59e0b, #d97706);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        animation: pulse 2s ease-in-out infinite;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .installation-icon::before {
+        content: '';
+        position: absolute;
+        top: 50%; left: 50%;
+        width: 100%; height: 100%;
+        background: radial-gradient(circle, rgba(255,255,255,0.3) 0%, transparent 70%);
+        transform: translate(-50%,-50%);
+        animation: ripple 2s ease-out infinite;
+    }
+
+    .installation-icon .emoji-icon {
+        font-size: 3rem;
+        position: relative;
+        z-index: 1;
+        animation: spin-slow 3s linear infinite;
+    }
+
+    @keyframes pulse {
+        0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(245,158,11,0.7); }
+        50%       { transform: scale(1.05); box-shadow: 0 0 0 20px rgba(245,158,11,0); }
+    }
+
+    @keyframes ripple {
+        0%   { transform: translate(-50%,-50%) scale(0); opacity: 1; }
+        100% { transform: translate(-50%,-50%) scale(2); opacity: 0; }
+    }
+
+    @keyframes spin-slow {
+        0%   { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+
+    .installation-title {
+        font-size: 2rem;
+        font-weight: 700;
+        margin-bottom: 0.5rem;
+        color: var(--text-primary);
+    }
+
+    .installation-subtitle {
+        font-size: 1.125rem;
+        color: var(--text-secondary);
+        margin-bottom: 3rem;
+    }
+
+    .progress-section { margin-bottom: 2rem; }
+
+    .progress-bar-container {
+        width: 100%;
+        height: 12px;
+        background: var(--bg-tertiary);
+        border-radius: 100px;
+        overflow: hidden;
+        margin-bottom: 1rem;
+        position: relative;
+    }
+
+    .progress-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #f59e0b, #10b981);
+        border-radius: 100px;
+        transition: width 0.5s ease;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .progress-bar-fill::after {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+        animation: shimmer 2s infinite;
+    }
+
+    @keyframes shimmer {
+        0%   { transform: translateX(-100%); }
+        100% { transform: translateX(100%); }
+    }
+
+    .progress-percentage {
+        font-size: 2.5rem;
+        font-weight: 700;
+        color: #f59e0b;
+        margin-bottom: 0.5rem;
+    }
+
+    .progress-message {
+        font-size: 1rem;
+        color: var(--text-secondary);
+        min-height: 1.5rem;
+    }
+
+    .progress-message.failed {
+        color: var(--accent-danger, #ef4444);
+        font-weight: 600;
+    }
+
+    .installation-info {
+        margin-top: 3rem;
+        padding: 1.5rem;
+        background: var(--bg-secondary);
+        border-radius: 0.75rem;
+        border: 1px solid var(--border-color);
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+        gap: 1.5rem;
+        text-align: left;
+    }
+
+    .info-item { display: flex; flex-direction: column; gap: 0.25rem; }
+
+    .info-label {
+        font-size: 0.875rem;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .info-value {
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+
+    .installation-steps {
+        margin-top: 2rem;
+        text-align: left;
+        padding: 1.5rem;
+        background: var(--bg-tertiary);
+        border-radius: 0.75rem;
+    }
+
+    .step-title {
+        font-size: 1rem;
+        font-weight: 600;
+        margin-bottom: 1rem;
+        color: var(--text-primary);
+    }
+
+    .step-list { list-style: none; padding: 0; margin: 0; }
+
+    .step-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.5rem 0;
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+        transition: color 0.3s ease;
+    }
+
+    .step-item.is-active {
+        color: var(--text-primary);
+        font-weight: 600;
+    }
+
+    .step-icon {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        flex-shrink: 0;
+        transition: all 0.3s ease;
+    }
+
+    .step-icon.completed {
+        background: var(--accent-success);
+        color: white;
+        box-shadow: 0 0 0 3px rgba(16,185,129,0.2);
+    }
+
+    .step-icon.active  { background: transparent; border: none; }
+    .step-icon.pending { background: var(--bg-secondary); border: 2px solid var(--border-color); color: var(--text-muted); }
+
+    /* ── Dot spinner amber ── */
+    .dot-spinner {
+        width: 26px;
+        height: 26px;
+        position: relative;
+        flex-shrink: 0;
+    }
+
+    .dot-spinner .dot {
+        position: absolute;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #f59e0b;
+        top: 50%; left: 50%;
+        transform-origin: 0 0;
+        animation: dot-fade 1.2s linear infinite;
+    }
+
+    .dot-spinner .dot:nth-child(1)  { --r: 0deg;   transform: rotate(0deg)   translateX(9px); animation-delay: 0s; }
+    .dot-spinner .dot:nth-child(2)  { --r: 45deg;  transform: rotate(45deg)  translateX(9px); animation-delay: -1.05s; }
+    .dot-spinner .dot:nth-child(3)  { --r: 90deg;  transform: rotate(90deg)  translateX(9px); animation-delay: -0.9s; }
+    .dot-spinner .dot:nth-child(4)  { --r: 135deg; transform: rotate(135deg) translateX(9px); animation-delay: -0.75s; }
+    .dot-spinner .dot:nth-child(5)  { --r: 180deg; transform: rotate(180deg) translateX(9px); animation-delay: -0.6s; }
+    .dot-spinner .dot:nth-child(6)  { --r: 225deg; transform: rotate(225deg) translateX(9px); animation-delay: -0.45s; }
+    .dot-spinner .dot:nth-child(7)  { --r: 270deg; transform: rotate(270deg) translateX(9px); animation-delay: -0.3s; }
+    .dot-spinner .dot:nth-child(8)  { --r: 315deg; transform: rotate(315deg) translateX(9px); animation-delay: -0.15s; }
+
+    @keyframes dot-fade {
+        0%, 100% { opacity: 0.15; transform: rotate(var(--r,0deg)) translateX(9px) scale(0.75); }
+        50%       { opacity: 1;    transform: rotate(var(--r,0deg)) translateX(9px) scale(1.1); }
+    }
+
+    .completion-message, .failed-message {
+        display: none;
+        margin-top: 2rem;
+        padding: 1.5rem;
+        border-radius: 0.75rem;
+    }
+
+    .completion-message {
+        background: linear-gradient(135deg, rgba(16,185,129,0.1), rgba(5,150,105,0.1));
+        border: 2px solid var(--accent-success);
+    }
+
+    .failed-message {
+        background: rgba(239,68,68,0.06);
+        border: 2px solid var(--accent-danger, #ef4444);
+    }
+
+    .completion-message.show,
+    .failed-message.show {
+        display: block;
+        animation: slideIn 0.5s ease;
+    }
+
+    @keyframes slideIn {
+        from { opacity: 0; transform: translateY(20px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .completion-icon { font-size: 3rem; color: var(--accent-success); margin-bottom: 1rem; }
+    .completion-title { font-size: 1.5rem; font-weight: 700; color: var(--accent-success); margin-bottom: 0.5rem; }
+    .completion-text  { color: var(--text-secondary); margin-bottom: 1.5rem; }
+
+    .failed-icon  { font-size: 3rem; color: var(--accent-danger,#ef4444); margin-bottom: 1rem; }
+    .failed-title { font-size: 1.5rem; font-weight: 700; color: var(--accent-danger,#ef4444); margin-bottom: 0.5rem; }
+    .failed-text  { color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.9rem; }
+    .failed-error {
+        background: rgba(0,0,0,0.05);
+        border-radius: 6px;
+        padding: 0.75rem 1rem;
+        font-family: monospace;
+        font-size: 0.82rem;
+        color: var(--accent-danger,#ef4444);
+        text-align: left;
+        word-break: break-all;
+        margin-bottom: 1rem;
+    }
+
+    .warn-notice {
+        margin-top: 1.5rem;
+        padding: 1rem 1.25rem;
+        background: rgba(245,158,11,0.08);
+        border: 1px solid rgba(245,158,11,0.25);
+        border-radius: 0.75rem;
+        display: flex;
+        gap: 0.75rem;
+        align-items: flex-start;
+        text-align: left;
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+    }
+
+    .warn-notice i { color: #f59e0b; margin-top: 0.1rem; flex-shrink: 0; }
+
+    /* Loading overlay while fetching initial state */
+    .init-loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+        padding: 1rem 0;
+    }
+
+    .init-spinner {
+        width: 18px;
+        height: 18px;
+        border: 2px solid var(--border-color);
+        border-top-color: #f59e0b;
+        border-radius: 50%;
+        animation: spin-fast 0.6s linear infinite;
+    }
+
+    @keyframes spin-fast {
+        to { transform: rotate(360deg); }
+    }
+
+    /* smooth ring spinner: DOM only touched when step state changes, so it never restarts */
+    .ring-spin { width:24px; height:24px; border-radius:50%;
+        background:conic-gradient(from 0deg, transparent 0 20%, var(--accent-primary) 100%);
+        -webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+                mask:radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+        animation:ringspin .9s linear infinite; will-change:transform; }
+    @keyframes ringspin { to { transform:rotate(360deg); } }
+
+/* ── modern polish ── */
+.card,[class*="install-card"],[class*="progress-card"]{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:20px !important;box-shadow:0 24px 60px -28px rgba(var(--accent-primary-rgb,99,102,241),.55);}
+[class*="progress-bar"] > div,[class*="progress-fill"]{background:linear-gradient(90deg,var(--accent-primary,#6366f1),var(--accent-secondary,#8b5cf6),#22d3ee) !important;background-size:200% 100%;animation:hvmFlow 2.2s linear infinite;border-radius:999px;}
+@keyframes hvmFlow{to{background-position:-200% 0;}}
+@media (max-width:600px){.container,.install-container{padding:.75rem !important;}}
+
+@media (max-width:640px){
+  .installation-container{padding:.6rem .5rem !important;}
+  .installation-card{padding:1.4rem 1rem !important;border-radius:16px !important;}
+  .installation-icon{width:84px !important;height:84px !important;margin-bottom:1.2rem !important;}
+  .installation-title{font-size:1.4rem !important;line-height:1.25;}
+  .installation-subtitle{font-size:.95rem !important;}
+  .progress-percentage{font-size:2rem !important;}
+  .info-grid{grid-template-columns:1fr 1fr !important;gap:.9rem !important;}
+  .info-value{word-break:break-word;font-size:.92rem !important;}
+  .installation-info,.installation-steps{padding:1rem !important;}
+  .step-item{padding:.6rem .5rem !important;gap:.6rem !important;font-size:.9rem;}
+  .badge-row{flex-wrap:wrap;justify-content:center;gap:.4rem;}
+  .completion-message .btn,.failed-message .btn{width:100%;justify-content:center;}
+}
+</style>
+
+<div class="installation-container">
+    <div class="installation-card">
+
+        <div class="installation-icon">
+            <span class="emoji-icon">♻️</span>
+        </div>
+
+        <h1 class="installation-title">Reinstalling Your VPS</h1>
+        <p class="installation-subtitle">{{ vps.hostname or vps.container_name }}</p>
+
+        <!-- Progress -->
+        <div class="progress-section">
+            <div class="progress-percentage" id="progress-percentage">
+                <div class="init-loading">
+                    <div class="init-spinner"></div>
+                    <span>Loading progress...</span>
+                </div>
+            </div>
+            <div class="progress-bar-container">
+                <div class="progress-bar-fill" id="progress-bar" style="width:0%;"></div>
+            </div>
+            <div class="progress-message" id="progress-message">Connecting to server...</div>
+        </div>
+
+        <!-- VPS info -->
+        <div class="installation-info">
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="info-label">Container Name</span>
+                    <span class="info-value">{{ vps.container_name }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">New OS</span>
+                    <span class="info-value" id="new-os-display">{{ new_os or vps.os_version }}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Resources</span>
+                    <span class="info-value">{{ vps.cpu }} CPU / {{ vps.ram }} RAM</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Storage</span>
+                    <span class="info-value">{{ vps.storage }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Steps -->
+        <div class="installation-steps">
+            <div class="step-title">Reinstallation Steps</div>
+            <ul class="step-list" id="step-list">
+                <li class="step-item" data-step="10">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Stopping container</span>
+                </li>
+                <li class="step-item" data-step="25">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Removing old system</span>
+                </li>
+                <li class="step-item" data-step="40">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Creating new container</span>
+                </li>
+                <li class="step-item" data-step="55">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Configuring resources</span>
+                </li>
+                <li class="step-item" data-step="70">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Applying security settings</span>
+                </li>
+                <li class="step-item" data-step="80">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Starting container</span>
+                </li>
+                <li class="step-item" data-step="85">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">{% if vps.ip_address %}Adding IPv4 to the main IPv4 (eth1){% else %}No public IPv4 — skipped{% endif %}</span>
+                </li>
+                <li class="step-item" data-step="90">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Configuring SSH access</span>
+                </li>
+                <li class="step-item" data-step="100">
+                    <span class="step-icon pending"><i class="fas fa-circle" style="font-size:6px;"></i></span>
+                    <span class="step-label">Finalizing reinstallation</span>
+                </li>
+            </ul>
+        </div>
+
+        <div class="warn-notice">
+            <i class="fas fa-exclamation-triangle"></i>
+            <span>Do not close this window or navigate away during the reinstallation process.</span>
+        </div>
+
+        <!-- Success -->
+        <div class="completion-message" id="completion-message">
+            <div class="completion-icon"><i class="fas fa-check-circle"></i></div>
+            <div class="completion-title">Reinstallation Complete!</div>
+            <div class="completion-text">Your VPS has been successfully reinstalled. Redirecting to VPS details...</div>
+        </div>
+
+        <!-- Failed -->
+        <div class="failed-message" id="failed-message">
+            <div class="failed-icon"><i class="fas fa-times-circle"></i></div>
+            <div class="failed-title">Reinstallation Failed</div>
+            <div class="failed-text">An error occurred during reinstallation. Error details:</div>
+            <div class="failed-error" id="failed-error-text">Unknown error</div>
+            <div class="failed-text">Redirecting to VPS details...</div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    const VPS_ID    = {{ vps.id | int }};
+    /* ✅ FIX: initial OS jeta user select korechilo (query param / metadata theke) */
+    const INITIAL_NEW_OS = {{ (new_os or '') | tojson }};
+    let isCompleted = false;
+    let isFailed    = false;
+
+    /* ── ✅ FIX: progress এখন 0 থেকে শুরু হয় না
+       API থেকে আসা actual progress দিয়ে সরাসরি set করা হয়
+       তারপর animation চালু হয় — refresh করলেও আগের জায়গায় থাকে ── */
+    let displayProgress = -1;   // -1 = not yet initialized
+    let targetProgress  = 0;
+    let animFrameId     = null;
+
+    const DOT_SPINNER = `<div class="ring-spin"></div>`;
+
+    /* ── Render progress to DOM ── */
+    function renderProgress(pct) {
+        document.getElementById('progress-percentage').textContent = pct + '%';
+        document.getElementById('progress-bar').style.width = pct + '%';
+    }
+
+    /* ── Smooth animation — only runs after first API response ── */
+    function startAnimation() {
+        if (animFrameId) return; // already running
+        function tick() {
+            if (displayProgress < targetProgress) {
+                displayProgress = Math.min(displayProgress + 1, targetProgress);
+                renderProgress(displayProgress);
+            }
+            if (!isCompleted && !isFailed) {
+                animFrameId = requestAnimationFrame(tick);
+            }
+        }
+        animFrameId = requestAnimationFrame(tick);
+    }
+
+    /* ── ✅ FIX: update New OS display box ──
+       Priority: API returned os_version (once reinstall running/completed with new OS)
+       > the OS user actually selected when starting reinstall (INITIAL_NEW_OS)
+       > fallback: leave whatever is already shown */
+    function updateNewOsDisplay(apiOsVersion) {
+        const el = document.getElementById('new-os-display');
+        if (!el) return;
+
+        if (INITIAL_NEW_OS) {
+            // We know exactly what the user picked — always trust this during the process
+            el.textContent = INITIAL_NEW_OS;
+        } else if (apiOsVersion) {
+            // Fallback to whatever the API reports (e.g. after completion)
+            el.textContent = apiOsVersion;
+        }
+    }
+
+    /* ── Apply data from API ── */
+    function applyProgressData(data) {
+        const progress = Math.max(0, data.progress || 0);
+        const message  = data.message || '';
+
+        // ✅ Keep the "New OS" box in sync every poll
+        updateNewOsDisplay(data.os_version);
+
+        // ✅ First time: jump straight to actual progress without animation
+        if (displayProgress === -1) {
+            displayProgress = progress;
+            targetProgress  = progress;
+            renderProgress(progress);
+            startAnimation();
+        } else {
+            // Subsequent updates: animate smoothly toward new target
+            targetProgress = progress;
+        }
+
+        setMessage(message);
+        updateSteps(progress);
+
+        // Handle terminal states
+        if (data.status === 'failed') {
+            showFailed(message);
+            return false; // stop polling
+        }
+        if (data.completed || data.status === 'running' || progress >= 100) {
+            showSuccess();
+            return false; // stop polling
+        }
+        return true; // continue polling
+    }
+
+    /* ── Update steps ── */
+    function updateSteps(progress) {
+        const steps = Array.from(document.querySelectorAll('.step-item'));
+        let activeFound = false;
+
+        steps.forEach(step => {
+            const threshold = parseInt(step.dataset.step);
+            const icon      = step.querySelector('.step-icon');
+
+            if (progress >= threshold) {
+                step.classList.remove('is-active');
+                icon.dataset.st = 'c'; icon.className = 'step-icon completed';
+                icon.innerHTML = '<i class="fas fa-check"></i>';
+            } else if (!activeFound && progress >= 0) {
+                activeFound = true;
+                step.classList.add('is-active');
+                if (icon.dataset.st !== 'a') { icon.dataset.st = 'a'; icon.className = 'step-icon active'; icon.innerHTML = DOT_SPINNER; }
+            } else {
+                step.classList.remove('is-active');
+                icon.dataset.st = 'p'; icon.className = 'step-icon pending';
+                icon.innerHTML = '<i class="fas fa-circle" style="font-size:6px;"></i>';
+            }
+        });
+    }
+
+    function setMessage(msg) {
+        if (msg) document.getElementById('progress-message').textContent = msg;
+    }
+
+    /* ── Show failed ── */
+    function showFailed(errorMsg) {
+        if (isFailed) return;
+        isFailed = true;
+        if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+        document.getElementById('progress-bar').style.background = 'var(--accent-danger, #ef4444)';
+        document.getElementById('progress-message').classList.add('failed');
+        document.getElementById('failed-error-text').textContent = errorMsg || 'Unknown error occurred';
+        document.getElementById('failed-message').classList.add('show');
+        setTimeout(() => { window.location.href = '{{ url_for("vps_detail", vps_id=vps.id) }}'; }, 6000);
+    }
+
+    /* ── Show success ── */
+    function showSuccess() {
+        if (isCompleted) return;
+        isCompleted = true;
+        if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+        displayProgress = 100;
+        targetProgress  = 100;
+        renderProgress(100);
+        updateSteps(100);
+        document.getElementById('completion-message').classList.add('show');
+        setTimeout(() => { window.location.href = '{{ url_for("vps_detail", vps_id=vps.id) }}'; }, 3000);
+    }
+
+    /* ── Poll reinstall progress ── */
+    function checkProgress() {
+        fetch(`/vps/${VPS_ID}/reinstall-progress`)
+            .then(r => r.json())
+            .then(data => {
+                if (!data.success) {
+                    console.error('Progress fetch failed:', data.error);
+                    setTimeout(checkProgress, 3000);
+                    return;
+                }
+                const shouldContinue = applyProgressData(data);
+                if (shouldContinue) setTimeout(checkProgress, 2000);
+            })
+            .catch(err => {
+                console.error('Progress fetch error:', err);
+                setTimeout(checkProgress, 3000);
+            });
+    }
+
+    /* ── Init: fetch immediately on load, no delay ── */
+    document.addEventListener('DOMContentLoaded', function () {
+        // ✅ Show selected OS immediately, before first API response arrives
+        updateNewOsDisplay(null);
+        // Fetch immediately — no fake 0% shown to user
+        checkProgress();
+    });
+</script>
+{% endblock %}

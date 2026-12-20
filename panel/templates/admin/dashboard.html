@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Administration{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Admin</span>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.ad { --r: 18px; }
+.ad-hero { position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: center; gap: 1.25rem; flex-wrap: wrap;
+    padding: 1.6rem 1.8rem; margin-bottom: 1.25rem; border-radius: 22px; color: #fff; background: var(--accent-gradient);
+    box-shadow: 0 24px 50px -28px rgba(var(--accent-primary-rgb), .9); }
+.ad-hero::after { content: ''; position: absolute; width: 380px; height: 380px; right: -90px; top: -190px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.22), transparent 70%); pointer-events: none; }
+.ad-hero > * { position: relative; z-index: 1; }
+.ad-hero h1 { margin: 0 0 .25rem; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+.ad-hero p { margin: 0; opacity: .9; font-size: .93rem; }
+.ad-live { display: inline-flex; align-items: center; gap: .45rem; font-size: .78rem; font-weight: 600; padding: .35rem .75rem; border-radius: 999px;
+    background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.3); margin-top: .7rem; }
+.ad-live i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,128,.7); animation: adPulse 2s infinite; display: block; }
+@keyframes adPulse { 70% { box-shadow: 0 0 0 8px transparent; } }
+.ad-hero-actions { display: flex; gap: .55rem; flex-wrap: wrap; }
+.ad-hbtn { display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.15rem; border-radius: 12px; font-weight: 700; font-size: .87rem;
+    color: #fff; text-decoration: none; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35); transition: transform .15s, background .2s; }
+.ad-hbtn:hover { color: #fff; transform: translateY(-2px); background: rgba(255,255,255,.26); }
+.ad-hbtn.solid { background: #fff; color: var(--accent-primary-hover); border-color: transparent; }
+.ad-hbtn.solid:hover { color: #4338ca; background: #fff; }
+
+.ad-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.ad-stat { position: relative; overflow: hidden; display: flex; align-items: center; gap: .85rem; padding: 1rem 1.1rem; border-radius: var(--r);
+    background: var(--card-bg); border: 1px solid var(--card-border); transition: transform .2s; }
+.ad-stat:hover { transform: translateY(-3px); }
+.ad-stat::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--g); }
+.ad-stat-ic { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 13px; display: grid; place-items: center; color: #fff; background: var(--g); }
+.ad-stat b { display: block; font-size: 1.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ad-stat span { font-size: .7rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); }
+.ad-stat b span { font: inherit; letter-spacing: inherit; text-transform: none; color: inherit; }
+.ad-stat small { display: block; font-size: .74rem; color: var(--text-secondary); margin-top: .1rem; }
+
+.ad-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 1.25rem; margin-bottom: 1.25rem; }
+.ad-card { border-radius: 20px; background: var(--card-bg); border: 1px solid var(--card-border); padding: 1.25rem 1.35rem; min-width: 0; }
+.ad-card-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1.1rem; }
+.ad-card-head h3 { margin: 0; font-size: 1rem; font-weight: 750; display: flex; align-items: center; gap: .55rem; }
+.ad-card-head h3 i { color: var(--accent-primary); }
+.ad-mini { display: inline-flex; align-items: center; gap: .4rem; padding: .4rem .8rem; border-radius: 10px; font-size: .78rem; font-weight: 650; cursor: pointer;
+    color: var(--text-secondary); background: var(--bg-tertiary); border: 1px solid var(--border-color); text-decoration: none; font-family: inherit; }
+.ad-mini:hover { color: var(--text-primary); border-color: var(--accent-primary); }
+
+.ad-gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: .9rem; }
+.ad-gauge { text-align: center; padding: .9rem .5rem; border-radius: 16px; background: var(--bg-tertiary); border: 1px solid var(--border-color); }
+.ad-ring { --p: 0; --c: var(--accent-primary); width: 96px; height: 96px; margin: 0 auto .6rem; border-radius: 50%; display: grid; place-items: center;
+    background: conic-gradient(var(--c) calc(var(--p) * 1%), rgba(148,163,184,.18) 0); transition: --p .8s ease; position: relative; }
+.ad-ring::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--bg-tertiary); }
+.ad-ring b { position: relative; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ad-gauge span { font-size: .78rem; font-weight: 700; color: var(--text-secondary); }
+.ad-gauge small { display: block; font-size: .7rem; color: var(--text-muted); margin-top: .15rem; min-height: 1em; }
+.ad-meta { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
+.ad-pill { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; border-radius: 999px; font-size: .76rem; font-weight: 650;
+    background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-secondary); }
+.ad-pill.ok { color: #10b981; border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.1); }
+.ad-pill.warn { color: #f59e0b; border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.1); }
+.ad-pill.bad { color: #f43f5e; border-color: rgba(244,63,94,.35); background: rgba(244,63,94,.1); }
+
+.ad-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
+.ad-act { display: flex; align-items: center; gap: .7rem; padding: .85rem .9rem; border-radius: 14px; text-decoration: none; cursor: pointer; font-family: inherit;
+    font-size: .86rem; font-weight: 650; color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--border-color); text-align: left;
+    transition: transform .15s, border-color .2s; }
+.ad-act:hover { transform: translateY(-2px); border-color: var(--accent-primary); color: var(--text-primary); }
+.ad-act i { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: var(--g, var(--accent-gradient)); font-size: .85rem; }
+.ad-act.warn i { background: linear-gradient(135deg,#f59e0b,#d97706); }
+.ad-act.bad i { background: linear-gradient(135deg,#f43f5e,#e11d48); }
+.ad-act.bad:hover { border-color: #f43f5e; }
+
+.ad-nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: .9rem; }
+.ad-node { padding: 1rem; border-radius: 16px; background: var(--bg-tertiary); border: 1px solid var(--border-color); transition: border-color .3s; }
+.ad-node.on { border-color: rgba(16,185,129,.35); }
+.ad-node.off { border-color: rgba(244,63,94,.35); }
+.ad-node-h { display: flex; align-items: center; gap: .7rem; margin-bottom: .85rem; }
+.ad-node-ic { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: #64748b; }
+.ad-node.on .ad-node-ic { background: linear-gradient(135deg,#10b981,#059669); }
+.ad-node.off .ad-node-ic { background: linear-gradient(135deg,#f43f5e,#e11d48); }
+.ad-node-h h4 { margin: 0; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-node-h small { color: var(--text-muted); font-size: .74rem; }
+.ad-node-h > div:not(.ad-node-ic) { min-width: 0; flex: 1; }
+.ad-m { display: grid; grid-template-columns: 36px 1fr 46px; align-items: center; gap: .5rem; font-size: .72rem; color: var(--text-muted); margin-top: .4rem; }
+.ad-m .bar { height: 6px; border-radius: 6px; background: rgba(148,163,184,.2); overflow: hidden; }
+.ad-m .bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg,#10b981,#34d399); transition: width .7s ease; }
+.ad-m .bar i.warn { background: linear-gradient(90deg,#f59e0b,#fbbf24); }
+.ad-m .bar i.bad { background: linear-gradient(90deg,#f43f5e,#fb7185); }
+.ad-m b { text-align: right; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.ad-node-f { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .85rem; flex-wrap: wrap; }
+.sk { position: relative; overflow: hidden; color: transparent !important; background: rgba(148,163,184,.16); border-radius: 6px; }
+.sk::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent); animation: sk 1.2s infinite; }
+@keyframes sk { to { transform: translateX(100%); } }
+
+.ad-act-list { display: flex; flex-direction: column; }
+.ad-row { display: grid; grid-template-columns: auto 1fr auto; gap: .8rem; align-items: center; padding: .75rem .2rem; border-bottom: 1px solid var(--border-color); }
+.ad-row:last-child { border-bottom: 0; }
+.ad-av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 800; color: #fff; background: linear-gradient(135deg,#38bdf8,var(--accent-primary)); }
+.ad-row b { font-size: .86rem; } .ad-row code { font-size: .74rem; padding: .1rem .4rem; border-radius: 6px; background: var(--bg-tertiary); }
+.ad-row p { margin: .15rem 0 0; font-size: .76rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-row > div { min-width: 0; }
+.ad-row time { font-size: .74rem; color: var(--text-muted); white-space: nowrap; }
+.ad-empty { text-align: center; color: var(--text-muted); padding: 2rem 1rem; }
+.ad-empty i { font-size: 2rem; display: block; margin-bottom: .6rem; opacity: .6; }
+
+@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+@media (max-width: 1000px) { .ad-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+    .ad-hero { padding: 1.3rem 1.15rem; } .ad-hero h1 { font-size: 1.35rem; }
+    .ad-hero-actions { width: 100%; } .ad-hbtn { flex: 1; justify-content: center; }
+    .ad-stats { grid-template-columns: repeat(2, 1fr); gap: .65rem; } .ad-stat { padding: .85rem; } .ad-stat b { font-size: 1.25rem; }
+    .ad-stat-ic { width: 38px; height: 38px; flex-basis: 38px; }
+    .ad-gauges { gap: .5rem; } .ad-ring { width: 76px; height: 76px; } .ad-ring b { font-size: .95rem; }
+    .ad-actions { gap: .5rem; } .ad-act { padding: .7rem; font-size: .8rem; gap: .5rem; } .ad-act i { width: 30px; height: 30px; flex-basis: 30px; }
+    .ad-card { padding: 1.05rem; }
+    .ad-row { grid-template-columns: auto 1fr; } .ad-row time { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .ad *, .ad *::after { animation: none !important; transition: none !important; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ad">
+    <div class="ad-hero">
+        <div>
+            <h1>Admin Overview</h1>
+            <p>Users, VPS and every node at a glance.</p>
+            <span class="ad-live"><i></i> <span id="adLiveText">Loading live stats...</span></span>
+            {% if main_node_id %}<span id="mainKvm" style="display:inline-block;margin-left:8px;padding:3px 10px;border-radius:999px;font-size:.75rem;background:rgba(255,255,255,.12);"><i class="fas fa-microchip"></i> Main server: checking KVM…</span>
+            <script>fetch('/admin/nodes/{{ main_node_id }}/kvm-support').then(function(r){return r.json()}).then(function(d){var e=document.getElementById('mainKvm');
+              if(!d.success){e.innerHTML='<i class="fas fa-microchip"></i> Main server: KVM unknown';return;}
+              e.style.background=d.supported?'rgba(34,197,94,.25)':'rgba(239,68,68,.25)';
+              e.innerHTML='<i class="fas fa-microchip"></i> Main server: '+(d.supported?'KVM supported':'Non-KVM')+' <small style="opacity:.8">('+d.detail+')</small>';});</script>{% endif %}
+        </div>
+        <div class="ad-hero-actions">
+            <a href="{{ url_for('admin_nodes') }}" class="ad-hbtn"><i class="fas fa-network-wired"></i> Nodes</a>
+            <a href="{{ url_for('admin_vps_create') }}" class="ad-hbtn solid"><i class="fas fa-plus"></i> New VPS</a>
+        </div>
+    </div>
+
+    <div class="ad-stats">
+        <div class="ad-stat" style="--g: linear-gradient(135deg,#6366f1,#8b5cf6);"><div class="ad-stat-ic"><i class="fas fa-users"></i></div><div><b>{{ total_users }}</b><span>Users</span></div></div>
+        <div class="ad-stat" style="--g: linear-gradient(135deg,#10b981,#34d399);"><div class="ad-stat-ic"><i class="fas fa-server"></i></div><div><b>{{ total_vps }}</b><span>Total VPS</span><small><span id="adRunning">{{ running_vps }}</span> running</small></div></div>
+        <div class="ad-stat" style="--g: linear-gradient(135deg,#f59e0b,#f97316);"><div class="ad-stat-ic"><i class="fas fa-ban"></i></div><div><b>{{ suspended_vps }}</b><span>Suspended</span></div></div>
+        <div class="ad-stat" style="--g: linear-gradient(135deg,#0ea5e9,#2563eb);"><div class="ad-stat-ic"><i class="fas fa-network-wired"></i></div><div><b><span id="adOnline">{{ online_nodes }}</span>/{{ total_nodes }}</b><span>Nodes online</span></div></div>
+        <div class="ad-stat" style="--g: linear-gradient(135deg,#ec4899,#db2777);"><div class="ad-stat-ic"><i class="fas fa-plug"></i></div><div><b>{{ used_ports }}/{{ total_ports }}</b><span>Ports used</span></div></div>
+    </div>
+
+    <div class="ad-grid">
+        <div class="ad-card">
+            <div class="ad-card-head">
+                <h3><i class="fas fa-heart-pulse"></i> Panel Server Health</h3>
+                <button class="ad-mini" onclick="loadLive(true)"><i class="fas fa-rotate"></i> Refresh</button>
+            </div>
+            <div class="ad-gauges">
+                <div class="ad-gauge"><div class="ad-ring" id="gCpu"><b class="sk">00%</b></div><span>CPU</span><small id="gCpuSub"></small></div>
+                <div class="ad-gauge"><div class="ad-ring" id="gRam" style="--c:#10b981;"><b class="sk">00%</b></div><span>RAM</span><small id="gRamSub"></small></div>
+                <div class="ad-gauge"><div class="ad-ring" id="gDisk" style="--c:#f59e0b;"><b class="sk">00%</b></div><span>Disk</span><small id="gDiskSub"></small></div>
+            </div>
+            <div class="ad-meta">
+                <span class="ad-pill" id="pUptime"><i class="fas fa-clock"></i> Uptime: <span class="sk">--------</span></span>
+                <span class="ad-pill" id="pNodes"><i class="fas fa-network-wired"></i> Nodes: <span class="sk">--/--</span></span>
+            </div>
+        </div>
+
+        <div class="ad-card">
+            <div class="ad-card-head"><h3><i class="fas fa-bolt"></i> Quick Actions</h3></div>
+            <div class="ad-actions">
+                <a href="{{ url_for('admin_vps_create') }}" class="ad-act"><i class="fas fa-plus"></i> New VPS</a>
+                <a href="{{ url_for('admin_users') }}" class="ad-act" style="--g: linear-gradient(135deg,#0ea5e9,#2563eb);"><i class="fas fa-users"></i> Users</a>
+                <a href="{{ url_for('admin_nodes') }}" class="ad-act" style="--g: linear-gradient(135deg,#10b981,#059669);"><i class="fas fa-network-wired"></i> Nodes</a>
+                <a href="{{ url_for('admin_settings') }}" class="ad-act" style="--g: linear-gradient(135deg,#64748b,#334155);"><i class="fas fa-gear"></i> Settings</a>
+                <button class="ad-act warn" onclick="runResourceCheck()"><i class="fas fa-magnifying-glass-chart"></i> Check Resources</button>
+                <button class="ad-act bad" onclick="emergencyStopAll()"><i class="fas fa-circle-stop"></i> Emergency Stop</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="ad-card" style="margin-bottom:1.25rem;">
+        <div class="ad-card-head">
+            <h3><i class="fas fa-server"></i> Node Status</h3>
+            <a href="{{ url_for('admin_nodes') }}" class="ad-mini">Manage <i class="fas fa-arrow-right"></i></a>
+        </div>
+        {% if node_status %}
+        <div class="ad-nodes">
+            {% for node in node_status %}
+            <div class="ad-node" data-node="{{ node.id }}">
+                <div class="ad-node-h">
+                    <div class="ad-node-ic"><i class="fas fa-{% if node.node_type == 'proxmox' %}cubes{% elif node.is_local %}house{% else %}server{% endif %}"></i></div>
+                    <div><h4 title="{{ node.name }}">{{ node.name }}</h4><small><i class="fas fa-location-dot"></i> {{ node.location or 'Unknown' }}</small></div>
+                    <span class="ad-pill js-state"><i class="fas fa-circle-notch fa-spin"></i> Checking</span>
+                </div>
+                <div class="ad-m" data-k="cpu"><span>CPU</span><div class="bar"><i></i></div><b>--</b></div>
+                <div class="ad-m" data-k="ram"><span>RAM</span><div class="bar"><i></i></div><b>--</b></div>
+                <div class="ad-m" data-k="disk"><span>Disk</span><div class="bar"><i></i></div><b>--</b></div>
+                <div class="ad-node-f">
+                    <span class="ad-pill"><i class="fas fa-cube"></i> <span class="js-vps">{{ node.vps_count }}</span>/{{ node.total_vps }} VPS</span>
+                    <span class="ad-pill js-up" style="display:none;"><i class="fas fa-clock"></i> <span></span></span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="ad-empty"><i class="fas fa-server"></i>No nodes configured yet</div>
+        {% endif %}
+    </div>
+
+    <div class="ad-card">
+        <div class="ad-card-head"><h3><i class="fas fa-clock-rotate-left"></i> Recent Activity</h3></div>
+        {% if recent_activity %}
+        <div class="ad-act-list">
+            {% for activity in recent_activity %}
+            <div class="ad-row">
+                <div class="ad-av">{{ activity.username[:1].upper() if activity.username else '?' }}</div>
+                <div>
+                    <b>{{ activity.username or 'System' }}</b> <code>{{ activity.action }}</code>
+                    <p>{% if activity.resource_type %}{{ activity.resource_type }} #{{ activity.resource_id }} · {% endif %}{{ activity.details|truncate(50) if activity.details else '' }} · {{ activity.ip_address or '-' }}</p>
+                </div>
+                <time>{{ activity.created_at|relative_time }}</time>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="ad-empty"><i class="fas fa-history"></i>No activity recorded yet</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const $ = id => document.getElementById(id);
+    const num = v => { const n = parseFloat(String(v ?? '').replace('%', '')); return isNaN(n) ? null : n; };
+    let timer = null, busy = false;
+
+    function ring(id, pct, sub) {
+        const el = $(id), b = el.querySelector('b');
+        b.classList.remove('sk');
+        if (pct === null) { b.textContent = 'N/A'; el.style.setProperty('--p', 0); }
+        else { b.textContent = pct.toFixed(0) + '%'; el.style.setProperty('--p', Math.min(100, pct)); }
+        if (pct !== null && pct > 85) el.style.setProperty('--c', '#f43f5e');
+        if (sub !== undefined) $(id + 'Sub').textContent = sub || '';
+    }
+    function meter(row, pct) {
+        const bar = row.querySelector('.bar i'), val = row.querySelector('b');
+        if (pct === null) { bar.style.width = '0'; val.textContent = '--'; return; }
+        bar.style.width = Math.min(100, pct) + '%';
+        bar.className = pct > 85 ? 'bad' : (pct > 65 ? 'warn' : '');
+        val.textContent = pct.toFixed(0) + '%';
+    }
+    function pill(el, cls, html) { el.className = 'ad-pill ' + cls; el.innerHTML = html; }
+
+    async function loadLive(manual) {
+        if (busy) return; busy = true;
+        $('adLiveText').textContent = 'Updating...';
+        try {
+            const r = await fetch('/admin/dashboard/live', { signal: AbortSignal.timeout(30000) });
+            const d = await r.json();
+            if (!d.success) throw new Error(d.error || 'failed');
+
+            const h = d.host;
+            if (h) {
+                ring('gCpu', num(h.cpu), '');
+                ring('gRam', num(h.ram && h.ram.percent), h.ram && h.ram.total ? `${h.ram.used} / ${h.ram.total} MB` : '');
+                ring('gDisk', num(h.disk && h.disk.percent), h.disk && h.disk.total ? `${h.disk.used} / ${h.disk.total}` : '');
+                pill($('pUptime'), 'ok', `<i class="fas fa-clock"></i> Uptime: ${h.uptime || 'N/A'}`);
+            } else {
+                ['gCpu', 'gRam', 'gDisk'].forEach(g => ring(g, null, 'no local node'));
+                pill($('pUptime'), '', '<i class="fas fa-clock"></i> Uptime: N/A');
+            }
+            const cls = d.online_nodes === d.total_nodes ? 'ok' : (d.online_nodes > 0 ? 'warn' : 'bad');
+            pill($('pNodes'), cls, `<i class="fas fa-network-wired"></i> Nodes: ${d.online_nodes}/${d.total_nodes}`);
+            $('adOnline').textContent = d.online_nodes;
+            $('adRunning').textContent = d.running_vps;
+
+            d.nodes.forEach(n => {
+                const card = document.querySelector(`.ad-node[data-node="${n.id}"]`);
+                if (!card) return;
+                card.classList.toggle('on', n.online); card.classList.toggle('off', !n.online);
+                pill(card.querySelector('.js-state'), n.online ? 'ok js-state' : 'bad js-state',
+                     n.online ? '<i class="fas fa-circle-check"></i> Online' : '<i class="fas fa-circle-xmark"></i> Offline');
+                const rows = card.querySelectorAll('.ad-m');
+                meter(rows[0], n.online ? num(n.cpu) : null);
+                meter(rows[1], n.online ? num(n.ram) : null);
+                meter(rows[2], n.online ? num(n.disk) : null);
+                card.querySelector('.js-vps').textContent = n.vps_count;
+                const up = card.querySelector('.js-up');
+                if (n.online && n.uptime && n.uptime !== 'Unknown') { up.style.display = ''; up.querySelector('span').textContent = n.uptime; }
+                else up.style.display = 'none';
+            });
+            $('adLiveText').textContent = 'Live · updated ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+            if (manual) showToast('Stats refreshed', 'success');
+        } catch (e) {
+            $('adLiveText').textContent = 'Live stats unavailable';
+            if (manual) showToast('Could not load live stats: ' + e.message, 'danger');
+        } finally {
+            busy = false;
+            clearTimeout(timer);
+            if (!document.hidden) timer = setTimeout(loadLive, 30000);
+        }
+    }
+    window.loadLive = loadLive;
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLive(); else clearTimeout(timer); });
+    if ('requestIdleCallback' in window) requestIdleCallback(() => loadLive(), { timeout: 400 }); else setTimeout(loadLive, 30);
+})();
+
+async function runResourceCheck() {
+    if (!confirm('Run resource check on all VPS? This may suspend VPS with high usage.')) return;
+    showLoading();
+    try {
+        const r = await fetch('/admin/resource-check', { method: 'POST' });
+        const d = await r.json();
+        d.success ? showToast(`Resource check complete. ${d.suspended} VPS suspended.`, 'success') : showToast(d.error || 'Resource check failed', 'danger');
+    } catch (e) { showToast('Network error: ' + e.message, 'danger'); }
+    finally { hideLoading(); }
+}
+
+async function emergencyStopAll() {
+    if (!confirm('WARNING: This will stop ALL running VPS. Are you absolutely sure?')) return;
+    showLoading();
+    try {
+        const r = await fetch('/admin/emergency-stop-all', { method: 'POST' });
+        const d = await r.json();
+        d.success ? showToast(`Emergency stop complete. ${d.stopped} VPS stopped.`, 'warning') : showToast(d.error || 'Emergency stop failed', 'danger');
+    } catch (e) { showToast('Network error: ' + e.message, 'danger'); }
+    finally { hideLoading(); }
+}
+</script>
+{% endblock %}

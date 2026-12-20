@@ -1,0 +1,356 @@
+<!-- templates/admin/os_icons.html -->
+{% extends "admin/admin-base.html" %}
+
+{% block page_title %}OS Icons Management{% endblock %}
+{% block current_page %}OS Icons{% endblock %}
+
+{% block header_actions %}
+<button class="btn btn-primary" onclick="showUploadModal()">
+    <i class="fas fa-upload"></i> Upload Icon
+</button>
+{% endblock %}
+
+{% block content %}
+<style>
+    .oi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 1rem;
+        contain: layout style;
+    }
+
+    .oi-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 16px;
+        padding: 1.4rem 1rem 1.1rem;
+        text-align: center;
+        transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+        will-change: transform;
+        contain: layout style paint;
+    }
+    .oi-card:hover {
+        transform: translateY(-3px);
+        border-color: var(--accent-primary);
+        box-shadow: 0 8px 24px -8px rgba(var(--accent-primary-rgb), .3);
+    }
+
+    .oi-icon {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: .9rem;
+        font-size: 2.8rem;
+        color: var(--text-muted);
+    }
+    .oi-icon img {
+        height: 54px;
+        width: auto;
+        object-fit: contain;
+        border-radius: 8px;
+        /* defer offscreen images */
+        content-visibility: auto;
+    }
+
+    .oi-name {
+        font-size: .92rem;
+        font-weight: 700;
+        margin-bottom: .2rem;
+        color: var(--text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .oi-val {
+        font-size: .68rem;
+        color: var(--text-muted);
+        margin-bottom: .9rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-family: ui-monospace, monospace;
+    }
+
+    .oi-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: .4rem;
+        padding: .38rem .9rem;
+        border-radius: 8px;
+        font-size: .78rem;
+        font-weight: 650;
+        border: 1px solid;
+        cursor: pointer;
+        transition: background .15s ease, color .15s ease, transform .12s ease;
+        text-decoration: none;
+    }
+    .oi-btn:active { transform: scale(.96); }
+    .oi-btn.add {
+        background: var(--accent-primary);
+        border-color: var(--accent-primary);
+        color: #fff;
+    }
+    .oi-btn.add:hover { filter: brightness(1.1); }
+    .oi-btn.del {
+        background: transparent;
+        border-color: var(--accent-danger);
+        color: var(--accent-danger);
+    }
+    .oi-btn.del:hover {
+        background: var(--accent-danger);
+        color: #fff;
+    }
+
+    /* ── Upload modal ── */
+    .oi-modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,.55);
+        backdrop-filter: blur(4px);
+        z-index: 1000;
+        align-items: center;
+        justify-content: center;
+    }
+    .oi-modal-overlay.show { display: flex; }
+
+    .oi-modal {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 20px;
+        width: min(480px, 94vw);
+        box-shadow: 0 32px 64px -16px rgba(0,0,0,.45);
+        animation: oiSlide .22s ease;
+    }
+    @keyframes oiSlide { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+
+    .oi-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .oi-modal-head h3 { font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: .6rem; }
+    .oi-modal-head h3 i { color: var(--accent-primary); }
+    .oi-close {
+        width: 32px; height: 32px;
+        display: grid; place-items: center;
+        border-radius: 8px;
+        background: var(--bg-tertiary);
+        border: none;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 1.1rem;
+        transition: background .15s ease, color .15s ease;
+    }
+    .oi-close:hover { background: var(--accent-danger); color: #fff; }
+
+    .oi-modal-body { padding: 1.4rem 1.5rem; }
+    .oi-modal-foot {
+        display: flex;
+        justify-content: flex-end;
+        gap: .6rem;
+        padding: 1rem 1.5rem;
+        border-top: 1px solid var(--border-color);
+    }
+
+    .oi-form-group { margin-bottom: 1.1rem; }
+    .oi-label { display: block; font-size: .8rem; font-weight: 650; color: var(--text-secondary); margin-bottom: .4rem; }
+    .oi-select {
+        width: 100%;
+        padding: .62rem .9rem;
+        border-radius: 10px;
+        border: 1px solid var(--border-color);
+        background: var(--bg-tertiary);
+        color: var(--text-primary);
+        font-size: .9rem;
+        outline: none;
+        transition: border-color .15s ease;
+    }
+    .oi-select:focus { border-color: var(--accent-primary); }
+
+    .oi-drop {
+        border: 2px dashed var(--border-color);
+        border-radius: 14px;
+        padding: 1.8rem 1rem;
+        text-align: center;
+        cursor: pointer;
+        transition: border-color .2s ease, background .2s ease;
+    }
+    .oi-drop:hover, .oi-drop.over {
+        border-color: var(--accent-primary);
+        background: rgba(var(--accent-primary-rgb), .06);
+    }
+    .oi-drop i { font-size: 2.4rem; color: var(--text-muted); pointer-events: none; }
+    .oi-drop p { margin: .5rem 0 .2rem; font-size: .88rem; pointer-events: none; }
+    .oi-drop small { color: var(--text-muted); font-size: .72rem; pointer-events: none; }
+
+    .oi-preview {
+        display: none;
+        margin-top: .9rem;
+        text-align: center;
+    }
+    .oi-preview img {
+        max-height: 90px;
+        border-radius: 10px;
+        border: 1px solid var(--border-color);
+        padding: 4px;
+        background: var(--bg-tertiary);
+    }
+</style>
+
+<!-- Icons grid -->
+<div class="oi-grid">
+    {% for os in os_options %}
+    {% set icon = icons|selectattr('os_name', 'equalto', os.value)|first %}
+    <div class="oi-card">
+        <div class="oi-icon" id="icon-{{ os.value|replace(':', '-') }}">
+            {% if icon %}
+            <img src="{{ icon.icon_path }}"
+                 alt="{{ os.label }}"
+                 loading="lazy"
+                 decoding="async">
+            {% else %}
+            <i class="{{ os.icon|default('fab fa-linux') }}"></i>
+            {% endif %}
+        </div>
+        <div class="oi-name" title="{{ os.label }}">{{ os.label }}</div>
+        <div class="oi-val" title="{{ os.value }}">{{ os.value }}</div>
+        {% if icon %}
+        <button class="oi-btn del" onclick="deleteIcon('{{ os.value }}')">
+            <i class="fas fa-trash"></i> Remove
+        </button>
+        {% else %}
+        <button class="oi-btn add" onclick="uploadForOS('{{ os.value }}')">
+            <i class="fas fa-upload"></i> Add Icon
+        </button>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Upload modal -->
+<div class="oi-modal-overlay" id="uploadModal">
+    <div class="oi-modal">
+        <div class="oi-modal-head">
+            <h3><i class="fas fa-cloud-upload-alt"></i> Upload OS Icon</h3>
+            <button class="oi-close" onclick="closeModal()" aria-label="Close">&times;</button>
+        </div>
+        <form id="uploadForm" onsubmit="uploadIcon(event)" enctype="multipart/form-data">
+            <div class="oi-modal-body">
+                <div class="oi-form-group">
+                    <label class="oi-label" for="osSelect">Operating System</label>
+                    <select class="oi-select" name="os_name" id="osSelect" required>
+                        <option value="">Select OS</option>
+                        {% for os in os_options %}
+                        <option value="{{ os.value }}">{{ os.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="oi-form-group">
+                    <label class="oi-label">Icon Image</label>
+                    <div class="oi-drop" id="dropZone" onclick="document.getElementById('iconFile').click()">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <p>Click to upload or drag and drop</p>
+                        <small>PNG, JPG, GIF, SVG — max 5 MB</small>
+                    </div>
+                    <input type="file" id="iconFile" name="icon" accept="image/*" style="display:none" onchange="previewIcon(this)">
+                    <div class="oi-preview" id="imagePreview">
+                        <img src="" alt="Preview" id="previewImg">
+                    </div>
+                </div>
+            </div>
+            <div class="oi-modal-foot">
+                <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="uploadBtn">
+                    <i class="fas fa-upload"></i> Upload
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+/* ── Modal ── */
+function showUploadModal() {
+    document.getElementById('uploadModal').classList.add('show');
+    document.getElementById('osSelect').value = '';
+    document.getElementById('imagePreview').style.display = 'none';
+}
+function closeModal() {
+    document.getElementById('uploadModal').classList.remove('show');
+    document.getElementById('uploadForm').reset();
+    document.getElementById('imagePreview').style.display = 'none';
+}
+function uploadForOS(val) {
+    showUploadModal();
+    document.getElementById('osSelect').value = val;
+}
+// Close on backdrop click
+document.getElementById('uploadModal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+
+/* ── Preview ── */
+function previewIcon(input) {
+    if (!input.files || !input.files[0]) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+        document.getElementById('previewImg').src = e.target.result;
+        document.getElementById('imagePreview').style.display = 'block';
+    };
+    reader.readAsDataURL(input.files[0]);
+}
+
+/* ── Drag & drop ── */
+const dz = document.getElementById('dropZone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => {
+    e.preventDefault();
+    dz.classList.remove('over');
+    const files = e.dataTransfer.files;
+    if (files.length) {
+        document.getElementById('iconFile').files = files;
+        previewIcon(document.getElementById('iconFile'));
+    }
+});
+
+/* ── Upload ── */
+async function uploadIcon(event) {
+    event.preventDefault();
+    const btn = document.getElementById('uploadBtn');
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading...';
+    try {
+        const res = await fetch('{{ url_for("upload_os_icon") }}', {
+            method: 'POST',
+            body: new FormData(document.getElementById('uploadForm'))
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToast('Icon uploaded successfully', 'success');
+            closeModal();
+            setTimeout(() => location.reload(), 900);
+        } else {
+            showToast(data.error || 'Upload failed', 'danger');
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        }
+    } catch {
+        showToast('Upload failed', 'danger');
+        btn.disabled = false;
+        btn.innerHTML = orig;
+    }
+}
+
+/* ── Delete ── */
+async function deleteIcon(osName) {
+    if (!confirm('Remove the icon for this OS?')) return;
+    showToast('Delete functionality not implemented yet', 'info');
+}
+</script>
+{% endblock %}

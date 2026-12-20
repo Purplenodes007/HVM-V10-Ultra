@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+
+{% block title %}Console · {{ vps.container_name }} · {{ panel_name }}{% endblock %}
+{% block header_title %}Console{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<style>
+    .cs { display:flex; flex-direction:column; gap:.8rem; height:calc(100vh - 150px); min-height:420px; }
+    .cs-bar { display:flex; align-items:center; justify-content:space-between; gap:.6rem; flex-wrap:wrap;
+              padding:.6rem .9rem; border:1px solid var(--border-color); border-radius:14px; background:var(--bg-secondary); }
+    .cs-title { display:flex; align-items:center; gap:.6rem; min-width:0; }
+    .cs-title h2 { margin:0; font-size:1rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .cs-title small { color:var(--text-muted); }
+    .cs-state { display:inline-flex; align-items:center; gap:.4rem; padding:.2rem .6rem; border-radius:999px; font-size:.75rem; font-weight:650;
+                background:var(--bg-tertiary); color:var(--text-secondary); }
+    .cs-state i { width:8px; height:8px; border-radius:50%; background:var(--text-muted); }
+    .cs-state.ok i { background:var(--accent-success); box-shadow:0 0 0 3px rgba(16,185,129,.2); }
+    .cs-state.busy i { background:var(--accent-warning); animation:csb 1s infinite; }
+    .cs-state.bad i { background:var(--accent-danger); }
+    @keyframes csb { 50% { opacity:.3; } }
+    .cs-tools { display:flex; gap:.35rem; flex-wrap:wrap; }
+    .cs-btn { display:inline-flex; align-items:center; gap:.4rem; padding:.4rem .75rem; border-radius:9px; border:1px solid var(--border-color);
+              background:var(--bg-tertiary); color:var(--text-primary); cursor:pointer; font-size:.82rem; font-weight:600; }
+    .cs-btn:hover { border-color:var(--accent-primary); color:var(--accent-primary); }
+    .cs-btn.primary { background:var(--accent-primary); border-color:var(--accent-primary); color:#fff; }
+    .cs-btn.primary:hover { color:#fff; opacity:.9; }
+    .cs-btn.danger:hover { border-color:var(--accent-danger); color:var(--accent-danger); }
+    .cs-term { flex:1; min-height:0; position:relative; border:1px solid var(--border-color); border-radius:14px; overflow:hidden; padding:10px 6px 6px 12px; background:var(--term-bg, #0b0f16); }
+    .cs-term .xterm, .cs-term .xterm-viewport { background:transparent !important; }
+    .cs-term > div { height:100%; }
+    .cs-msg { position:absolute; inset:0; display:none; place-items:center; text-align:center; padding:1.5rem; z-index:5;
+              background:color-mix(in srgb, var(--term-bg, #0b0f16) 88%, transparent); color:var(--term-fg, #e6edf3); }
+    .cs-msg.show { display:grid; }
+    .cs-msg p { margin:.4rem 0 1rem; opacity:.85; max-width:420px; }
+    .cs-form { display:none; grid-template-columns:2fr 1fr 1fr 2fr auto; gap:.5rem; padding:.7rem .9rem; border:1px solid var(--border-color); border-radius:14px; background:var(--bg-secondary); align-items:end; }
+    .cs-form.show { display:grid; }
+    .cs-form label { display:block; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); margin-bottom:.25rem; }
+    .cs-form input { width:100%; padding:.5rem .65rem; border-radius:9px; border:1px solid var(--border-color); background:var(--bg-tertiary); color:var(--text-primary); font:600 .85rem ui-monospace,Menlo,Consolas,monospace; }
+    .cs-form input:focus { outline:none; border-color:var(--accent-primary); }
+    .cs-est { position:absolute; inset:0; z-index:6; display:none; place-items:center; text-align:center; background:var(--term-bg,#0b0f16); color:var(--term-fg,#e6edf3); }
+    .cs-est.show { display:grid; }
+    .cs-est .ring { width:46px; height:46px; margin:0 auto 1rem; border-radius:50%; border:3px solid rgba(128,128,128,.3); border-top-color:var(--accent-primary); animation:csr .8s linear infinite; }
+    @keyframes csr { to { transform:rotate(360deg); } }
+    .cs-est small { opacity:.7; }
+    @media (max-width:600px) { .cs-form.show { grid-template-columns:1fr; } .cs-btn span { display:none; } .cs-btn { padding:.5rem .65rem; } .cs-term { border-radius:10px; padding:6px 4px 4px 8px; } }
+    @media (max-width:900px) { .cs-form.show { grid-template-columns:1fr 1fr; } .cs-form .cs-btn { grid-column:1 / -1; justify-content:center; } }
+    .cs-keys { display:none; gap:.35rem; overflow-x:auto; }
+    .cs-keys .cs-btn { padding:.35rem .6rem; flex-shrink:0; }
+    @media (max-width:768px) {
+        .cs { height:calc(100vh - 130px); }
+        .cs-keys { display:flex; }
+        .cs-btn span { display:none; }
+        .cs-keys .cs-btn span { display:inline; }
+    }
+
+    /* ── modern look ── */
+    .cs-bar { background:linear-gradient(135deg, color-mix(in srgb,var(--accent-primary) 10%, var(--bg-secondary)), var(--bg-secondary)); box-shadow:0 6px 24px rgba(0,0,0,.18); }
+    .cs-term { border-radius:16px; box-shadow:0 14px 40px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.04); padding-top:34px; }
+    .cs-term::before { content:''; position:absolute; left:14px; top:11px; width:10px; height:10px; border-radius:50%; background:#ff5f56;
+                       box-shadow:16px 0 0 #ffbd2e, 32px 0 0 #27c93f; z-index:4; }
+    .cs-btn { transition:transform .12s, border-color .15s, background .15s; }
+    .cs-btn:active { transform:scale(.95); }
+    .cs-keys .cs-btn { min-width:44px; justify-content:center; }
+    .cs { height:calc(100vh - 150px); height:calc(100dvh - 150px); }
+    @media (max-width:768px) {
+        .cs { height:calc(100dvh - 110px); gap:.5rem; }
+        .cs-bar { padding:.5rem .6rem; }
+        .cs-title h2 { font-size:.9rem; max-width:40vw; }
+        .cs-tools { width:100%; justify-content:flex-end; }
+        .cs-term { padding:30px 2px 2px 6px; border-radius:12px; }
+        .cs-form.show { grid-template-columns:1fr 1fr; }
+        .cs-form input { font-size:16px; } /* stops iOS zoom on focus */
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cs" id="cs">
+    <div class="cs-bar">
+        <div class="cs-title">
+            <i class="fas fa-terminal" style="color:var(--accent-primary)"></i>
+            <h2>{{ vps.hostname or vps.container_name }}</h2>
+            <small>{{ node.name if node else '' }}</small>
+            <span class="cs-state busy" id="csState"><i></i><b id="csStateText">Connecting…</b></span>
+        </div>
+        <div class="cs-tools">
+            <button class="cs-btn" id="csSmaller" title="Smaller font"><i class="fas fa-minus"></i></button>
+            <button class="cs-btn" id="csBigger" title="Bigger font"><i class="fas fa-plus"></i></button>
+            <button class="cs-btn" id="csCopy" title="Copy selection"><i class="fas fa-copy"></i><span>Copy</span></button>
+            <button class="cs-btn" id="csFull" title="Fullscreen"><i class="fas fa-expand"></i><span>Fullscreen</span></button>
+            <button class="cs-btn primary" id="csReconnect" title="Reconnect"><i class="fas fa-rotate-right"></i><span>Reconnect</span></button>
+            <a class="cs-btn danger" href="{{ url_for('vps_detail', vps_id=vps.id) }}" title="Back to VPS"><i class="fas fa-arrow-left"></i><span>Back</span></a>
+        </div>
+    </div>
+
+    <form class="cs-form" id="csForm" autocomplete="off">
+        <div><label for="fHost">IPv4 / Host</label><input id="fHost" type="text"></div>
+        <div><label for="fPort">Port</label><input id="fPort" type="text" inputmode="numeric"></div>
+        <div><label for="fUser">User</label><input id="fUser" type="text" value="root"></div>
+        <div><label for="fPass">Password</label><input id="fPass" type="password"></div>
+        <button type="submit" class="cs-btn primary" id="fGo"><i class="fas fa-plug"></i> Connect</button>
+    </form>
+
+    <div class="cs-term" id="csTermWrap">
+        <div class="cs-est" id="csEst">
+            <div><div class="ring"></div><h3 style="margin:0 0 .3rem">Establishing connection…</h3>
+            <small>Node console connector → {{ vps.hostname or vps.container_name }}</small></div>
+        </div>
+        <div id="terminal"></div>
+        <div class="cs-msg" id="csMsg">
+            <div>
+                <i class="fas fa-plug-circle-xmark" style="font-size:2rem;opacity:.7"></i>
+                <p id="csMsgText">Disconnected.</p>
+                <button class="cs-btn primary" id="csMsgBtn"><i class="fas fa-rotate-right"></i> Reconnect</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="cs-keys" id="csKeys">
+        <button class="cs-btn" data-k="&#27;"><span>Esc</span></button>
+        <button class="cs-btn" data-k="&#9;"><span>Tab</span></button>
+        <button class="cs-btn" id="csCtrl"><span>Ctrl</span></button>
+        <button class="cs-btn" data-k="&#27;[A"><span>↑</span></button>
+        <button class="cs-btn" data-k="&#27;[B"><span>↓</span></button>
+        <button class="cs-btn" data-k="&#27;[D"><span>←</span></button>
+        <button class="cs-btn" data-k="&#27;[C"><span>→</span></button>
+        <button class="cs-btn" data-k="|"><span>|</span></button>
+        <button class="cs-btn" data-k="/"><span>/</span></button>
+        <button class="cs-btn" data-k="-"><span>-</span></button>
+    </div>
+</div>
+<script type="application/json" id="vpsData">{{ {'id': vps.id, 'name': vps.container_name}|tojson }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-web-links@0.11.0/lib/addon-web-links.js"></script>
+<script>
+(function () {
+    const $ = id => document.getElementById(id);
+    const vps = JSON.parse($('vpsData').textContent);
+    const THEMES = {
+        dark:  { background:'#0b0f16', foreground:'#e6edf3', cursor:'#22d3ee', cursorAccent:'#0b0f16', selectionBackground:'rgba(34,211,238,.3)',
+                 black:'#1b2230', red:'#f87171', green:'#34d399', yellow:'#fbbf24', blue:'#60a5fa', magenta:'#c084fc', cyan:'#22d3ee', white:'#d3dae4',
+                 brightBlack:'#566274', brightRed:'#fca5a5', brightGreen:'#6ee7b7', brightYellow:'#fde68a', brightBlue:'#93c5fd', brightMagenta:'#d8b4fe', brightCyan:'#67e8f9', brightWhite:'#ffffff' },
+        light: { background:'#fbfcfe', foreground:'#1f2937', cursor:'#4f46e5', cursorAccent:'#fbfcfe', selectionBackground:'rgba(79,70,229,.22)',
+                 black:'#1f2937', red:'#c62828', green:'#15803d', yellow:'#a16207', blue:'#1d4ed8', magenta:'#7e22ce', cyan:'#0e7490', white:'#6b7280',
+                 brightBlack:'#4b5563', brightRed:'#dc2626', brightGreen:'#16a34a', brightYellow:'#ca8a04', brightBlue:'#2563eb', brightMagenta:'#9333ea', brightCyan:'#0891b2', brightWhite:'#111827' }
+    };
+    const curTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
+    function applyTermTheme() {
+        const t = THEMES[curTheme()];
+        term.options.theme = t;
+        const w = $('csTermWrap');
+        w.style.setProperty('--term-bg', t.background); w.style.setProperty('--term-fg', t.foreground);
+        w.style.background = t.background;
+    }
+
+    let fontSize = 14;
+    try { const f = parseInt(localStorage.getItem('consoleFont'), 10); if (f >= 10 && f <= 24) fontSize = f; } catch (_) {}
+
+    const term = new Terminal({
+        cursorBlink: true, cursorStyle: 'bar', fontSize, lineHeight: 1.25, scrollback: 8000, allowProposedApi: true,
+        fontFamily: "'JetBrains Mono', ui-monospace, Menlo, Consolas, 'Courier New', monospace",
+        theme: THEMES[curTheme()]
+    });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    try { term.loadAddon(new WebLinksAddon.WebLinksAddon()); } catch (_) {}
+    term.open($('terminal'));
+    applyTermTheme();
+
+    const socket = io(window.location.origin, { transports: ['polling', 'websocket'], upgrade: true, timeout: 20000, path: '/socket.io', reconnectionAttempts: 8 });
+    let connected = false, connecting = false, ctrl = false, userClosed = false;
+
+    function state(kind, text) {
+        $('csState').className = 'cs-state ' + kind;
+        $('csStateText').textContent = text;
+    }
+    function showMsg(text) { $('csMsgText').textContent = text; $('csMsg').classList.add('show'); }
+    function hideMsg() { $('csMsg').classList.remove('show'); }
+    function doFit() { try { fit.fit(); } catch (_) {} if (connected) socket.emit('ssh_resize', { vps_id: vps.id, cols: term.cols, rows: term.rows }); }
+
+    const NODE_MODE = new URLSearchParams(location.search).get('mode') === 'node';
+    function connect() {
+        if (connecting) return;
+        connecting = true; connected = false; userClosed = false;
+        hideMsg(); term.clear();
+        state('busy', 'Connecting…');
+        doFitQuiet();
+        const p = { vps_id: vps.id, cols: term.cols, rows: term.rows };
+        if (NODE_MODE) { p.mode = 'node'; $('csEst').classList.add('show'); }
+        else {
+            p.mode = 'ssh'; p.host = $('fHost').value.trim(); p.port = $('fPort').value.trim() || '22';
+            p.username = $('fUser').value.trim() || 'root'; p.password = $('fPass').value;
+            if (!p.host) { connecting = false; state('bad', 'Enter host'); showMsg('Enter the IPv4 / host first.'); return; }
+        }
+        socket.emit('ssh_connect', p);
+    }
+    async function loadForm() {
+        try {
+            const r = await fetch(`/vps/${vps.id}/console/connect`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+            const d = await r.json();
+            if (!d.success) throw new Error(d.error || 'failed');
+            const c = d.connection;
+            $('fHost').value = c.host; $('fPort').value = c.port; $('fUser').value = c.username || 'root'; $('fPass').value = c.password || '';
+            state('busy', 'Ready — press Connect');
+        } catch (e) { state('bad', 'Enter details manually'); }
+    }
+    $('csForm').addEventListener('submit', ev => { ev.preventDefault(); reconnect(); });
+    function doFitQuiet() { try { fit.fit(); } catch (_) {} }
+
+    socket.on('connect_error', () => { if (!connected) state('busy', 'Reaching the panel… (retrying)'); });
+    socket.on('connect', () => { if (NODE_MODE && !connected && !connecting) connect(); });
+    socket.on('ssh_connected', d => {
+        connecting = false; connected = true;
+        state('ok', 'Connected'); hideMsg(); $('csEst').classList.remove('show'); $('fPass').value = ''; doFit(); term.focus();
+        /* re-send the real size a few times: tools like neofetch/htop read it right at start */
+        [150, 500, 1200].forEach(t => setTimeout(doFit, t));
+    });
+    socket.on('ssh_output', d => term.write(d));
+    socket.on('ssh_error', e => {
+        connecting = false; connected = false;
+        $('csEst').classList.remove('show');
+        state('bad', 'Error'); showMsg((e && e.error) || 'Could not open the console.');
+    });
+    socket.on('ssh_disconnected', () => {
+        connecting = false; connected = false;
+        state('bad', 'Disconnected');
+        if (!userClosed) showMsg('The session ended. Reconnect to open a new shell.');
+    });
+    socket.on('disconnect', () => { if (connected) { connected = false; state('bad', 'Panel connection lost'); showMsg('Connection to the panel was lost.'); } });
+
+    term.onData(data => {
+        if (!connected) return;
+        if (ctrl && data.length === 1) {
+            const c = data.toUpperCase().charCodeAt(0);
+            if (c >= 64 && c <= 95) data = String.fromCharCode(c - 64);
+            ctrl = false; $('csCtrl').classList.remove('primary');
+        }
+        socket.emit('ssh_input', { vps_id: vps.id, input: data });
+    });
+
+    // toolbar
+    function setFont(n) {
+        fontSize = Math.max(10, Math.min(24, n)); term.options.fontSize = fontSize;
+        try { localStorage.setItem('consoleFont', fontSize); } catch (_) {}
+        doFit();
+    }
+    $('csSmaller').onclick = () => setFont(fontSize - 1);
+    $('csBigger').onclick = () => setFont(fontSize + 1);
+    $('csCopy').onclick = async () => { const t = term.getSelection(); if (t) { try { await navigator.clipboard.writeText(t); } catch (_) {} } term.focus(); };
+    $('csFull').onclick = () => { const el = $('cs'); if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen && el.requestFullscreen(); };
+    function reconnect() { if (connected) { userClosed = true; socket.emit('ssh_disconnect', { vps_id: vps.id }); } connected = false; connecting = false; setTimeout(connect, 250); }
+    $('csReconnect').onclick = reconnect; $('csMsgBtn').onclick = reconnect;
+    $('csCtrl').onclick = () => { ctrl = !ctrl; $('csCtrl').classList.toggle('primary', ctrl); term.focus(); };
+    document.querySelectorAll('#csKeys [data-k]').forEach(b => b.onclick = () => { if (connected) socket.emit('ssh_input', { vps_id: vps.id, input: b.dataset.k }); term.focus(); });
+
+    // theme + layout
+    document.addEventListener('themechange', applyTermTheme);
+    new MutationObserver(applyTermTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    new ResizeObserver(() => doFit()).observe($('csTermWrap'));
+    window.addEventListener('resize', doFit);
+    if (window.visualViewport) {   /* phone keyboard opens/closes */
+        const csEl = $('cs');
+        const vv = () => { if (window.innerWidth <= 768) csEl.style.height = Math.max(240, window.visualViewport.height - 100) + 'px'; else csEl.style.height = ''; doFit(); };
+        window.visualViewport.addEventListener('resize', vv); vv();
+    }
+    window.addEventListener('beforeunload', () => { if (connected) socket.emit('ssh_disconnect', { vps_id: vps.id }); });
+    if (NODE_MODE) { state('busy', 'Connecting…'); }
+    else { $('csForm').classList.add('show'); loadForm(); }
+    setTimeout(doFit, 50);
+})();
+</script>
+{% endblock %}

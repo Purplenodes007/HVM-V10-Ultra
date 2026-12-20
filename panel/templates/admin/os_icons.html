@@ -1,0 +1,402 @@
+{% extends "base.html" %}
+
+{% block title %}OS Icons Management - {{ panel_name }}{% endblock %}
+
+{% block header_title %}OS Icons Management{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">OS Icons</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+    .oi {
+        --oi-radius: 16px;
+        --oi-ok: #22c55e;
+        --oi-bad: #ef4444;
+        --oi-accent: var(--accent-primary, var(--accent-primary));
+        --oi-surface: var(--bg-secondary, #151823);
+        --oi-surface-2: var(--bg-tertiary, #1d2130);
+        --oi-border: var(--border-color, rgba(148, 163, 184, .16));
+        --oi-text: var(--text-primary, #e5e7eb);
+        --oi-muted: var(--text-muted, #94a3b8);
+    }
+    .oi * { box-sizing: border-box; }
+
+    .oi-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+    .oi-top h2 { margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; }
+    .oi-top p { margin: .25rem 0 0; color: var(--oi-muted); font-size: .9rem; }
+
+    .oi-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .55rem .95rem; border-radius: 10px;
+        border: 1px solid var(--oi-border); background: transparent; color: var(--oi-text); font-size: .82rem; font-weight: 500;
+        cursor: pointer; text-decoration: none; transition: all .15s;
+    }
+    .oi-btn:hover { background: var(--oi-surface-2); color: var(--oi-text); }
+    .oi-btn.primary { background: var(--oi-accent); border-color: var(--oi-accent); color: #fff; }
+    .oi-btn.primary:hover { filter: brightness(1.1); background: var(--oi-accent); color: #fff; }
+    .oi-btn.danger { color: var(--oi-bad); border-color: rgba(239, 68, 68, .35); }
+    .oi-btn.danger:hover { background: rgba(239, 68, 68, .12); border-color: var(--oi-bad); }
+    .oi-btn.big { padding: .75rem 1.25rem; border-radius: 12px; font-size: .9rem; font-weight: 600; }
+    .oi-btn.hero { background: linear-gradient(135deg, var(--oi-accent), var(--accent-secondary)); border: none; color: #fff; box-shadow: 0 8px 24px -8px var(--oi-accent); }
+    .oi-btn.hero:hover { transform: translateY(-2px); color: #fff; background: linear-gradient(135deg, var(--oi-accent), var(--accent-secondary)); }
+    .oi-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .oi-btn.block { width: 100%; }
+
+    /* Stats */
+    .oi-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .oi-stat { display: flex; align-items: center; gap: .9rem; padding: 1.1rem 1.2rem; border-radius: var(--oi-radius); background: var(--oi-surface); border: 1px solid var(--oi-border); }
+    .oi-stat-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 1.1rem; flex-shrink: 0; }
+    .oi-stat-ic.a { background: rgba(var(--accent-primary-rgb),  .15); color: var(--accent-light); }
+    .oi-stat-ic.b { background: rgba(34, 197, 94, .15); color: var(--oi-ok); }
+    .oi-stat-ic.c { background: rgba(245, 158, 11, .15); color: #f59e0b; }
+    .oi-stat b { display: block; font-size: 1.5rem; line-height: 1.1; font-weight: 700; }
+    .oi-stat span { color: var(--oi-muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+
+    /* Toolbar */
+    .oi-toolbar { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; margin-bottom: 1.25rem; }
+    .oi-search { position: relative; flex: 1; min-width: 220px; }
+    .oi-search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--oi-muted); font-size: .85rem; }
+    .oi-search input {
+        width: 100%; padding: .7rem 1rem .7rem 2.4rem; border-radius: 12px; border: 1px solid var(--oi-border);
+        background: var(--oi-surface); color: var(--oi-text); font-size: .9rem; outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    .oi-search input:focus { border-color: var(--oi-accent); box-shadow: 0 0 0 3px rgba(var(--accent-primary-rgb),  .2); }
+    .oi-chips { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .oi-chip { padding: .5rem .95rem; border-radius: 999px; border: 1px solid var(--oi-border); background: var(--oi-surface); color: var(--oi-muted); font-size: .82rem; font-weight: 500; cursor: pointer; transition: all .15s; }
+    .oi-chip:hover { color: var(--oi-text); border-color: var(--oi-accent); }
+    .oi-chip.active { background: var(--oi-accent); border-color: var(--oi-accent); color: #fff; }
+
+    /* Grid */
+    .oi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 1.1rem; margin-bottom: 2rem; }
+    .oi-card {
+        position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.5rem 1.2rem 1.2rem;
+        border-radius: var(--oi-radius); background: var(--oi-surface); border: 1px solid var(--oi-border);
+        transition: transform .18s, box-shadow .18s, border-color .18s;
+    }
+    .oi-card:hover { transform: translateY(-3px); border-color: rgba(var(--accent-primary-rgb),  .45); box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .6); }
+    .oi-card.hidden { display: none; }
+    .oi-tag { position: absolute; top: 12px; right: 12px; padding: .15rem .55rem; border-radius: 999px; font-size: .64rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .oi-tag.custom { background: rgba(34, 197, 94, .15); color: var(--oi-ok); }
+    .oi-tag.default { background: rgba(148, 163, 184, .14); color: var(--oi-muted); }
+    .oi-icon {
+        width: 92px; height: 92px; border-radius: 22px; display: grid; place-items: center; margin-bottom: 1rem; font-size: 2.6rem;
+        background: radial-gradient(circle at 30% 25%, rgba(var(--accent-primary-rgb),  .18), var(--oi-surface-2)); border: 1px solid var(--oi-border);
+        color: var(--oi-muted); overflow: hidden;
+    }
+    .oi-icon img { max-width: 68%; max-height: 68%; width: auto; height: auto; object-fit: contain; }
+    .oi-card h3 { margin: 0 0 .2rem; font-size: 1rem; font-weight: 650; }
+    .oi-card code { font-size: .72rem; color: var(--oi-muted); background: var(--oi-surface-2); padding: .1rem .5rem; border-radius: 6px; margin-bottom: 1.1rem; word-break: break-all; }
+    .oi-card .oi-btn { margin-top: auto; }
+
+    .oi-empty { display: none; grid-column: 1 / -1; text-align: center; padding: 3rem 1rem; border: 2px dashed var(--oi-border); border-radius: var(--oi-radius); color: var(--oi-muted); }
+    .oi-empty i { font-size: 2.4rem; margin-bottom: 1rem; display: block; }
+
+    /* Modal */
+    .oi-modal { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center; padding: 1rem; background: rgba(2, 6, 23, .65); backdrop-filter: blur(6px); }
+    .oi-modal.open { display: flex; animation: oiFade .15s ease-out; }
+    @keyframes oiFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes oiPop { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+    .oi-dialog { width: 100%; max-width: 500px; max-height: 92vh; overflow: auto; border-radius: 20px; background: var(--oi-surface); border: 1px solid var(--oi-border); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7); animation: oiPop .2s ease-out; color: var(--oi-text); }
+    .oi-dhead { display: flex; justify-content: space-between; align-items: center; padding: 1.2rem 1.4rem; border-bottom: 1px solid var(--oi-border); }
+    .oi-dhead h3 { margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: .6rem; }
+    .oi-x { width: 34px; height: 34px; border-radius: 10px; border: none; background: transparent; color: var(--oi-muted); cursor: pointer; }
+    .oi-x:hover { background: var(--oi-surface-2); color: var(--oi-text); }
+    .oi-dbody { padding: 1.4rem; }
+    .oi-dfoot { display: flex; justify-content: flex-end; gap: .6rem; padding: 1rem 1.4rem; border-top: 1px solid var(--oi-border); }
+    .oi-label { display: block; font-size: .78rem; color: var(--oi-muted); margin-bottom: .45rem; font-weight: 500; }
+    .oi-select { width: 100%; padding: .75rem .9rem; border-radius: 10px; border: 1px solid var(--oi-border); background: var(--oi-surface-2); color: var(--oi-text); font-size: .9rem; outline: none; margin-bottom: 1.2rem; }
+    .oi-select:focus { border-color: var(--oi-accent); }
+
+    .oi-drop {
+        border: 2px dashed var(--oi-border); border-radius: 14px; padding: 1.8rem 1rem; text-align: center; cursor: pointer; transition: all .15s;
+    }
+    .oi-drop:hover, .oi-drop.drag { border-color: var(--oi-accent); background: rgba(var(--accent-primary-rgb),  .07); }
+    .oi-drop i { font-size: 2.4rem; color: var(--oi-accent); margin-bottom: .7rem; }
+    .oi-drop p { margin: 0 0 .25rem; font-size: .9rem; }
+    .oi-drop small { color: var(--oi-muted); font-size: .75rem; }
+    .oi-preview { display: none; align-items: center; gap: 1rem; margin-top: 1rem; padding: .8rem; border-radius: 12px; background: var(--oi-surface-2); }
+    .oi-preview.show { display: flex; }
+    .oi-preview img { width: 56px; height: 56px; object-fit: contain; border-radius: 10px; background: rgba(148, 163, 184, .1); padding: 6px; }
+    .oi-preview div { flex: 1; min-width: 0; }
+    .oi-preview b { display: block; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .oi-preview span { font-size: .75rem; color: var(--oi-muted); }
+</style>
+
+<div class="oi">
+    {% set ns = namespace(custom=0) %}
+    {% for os in os_options %}
+        {% if icons|selectattr('os_name', 'equalto', os.value)|list|length %}{% set ns.custom = ns.custom + 1 %}{% endif %}
+    {% endfor %}
+    {% set total_os = os_options|length %}
+
+    <div class="oi-top">
+        <div>
+            <h2>OS Icons</h2>
+            <p>Upload and manage custom icons for operating systems.</p>
+        </div>
+        <button class="oi-btn big hero" onclick="openUploadModal()"><i class="fas fa-upload"></i> Upload Icon</button>
+    </div>
+
+    <div class="oi-stats">
+        <div class="oi-stat"><div class="oi-stat-ic a"><i class="fas fa-compact-disc"></i></div><div><b>{{ total_os }}</b><span>Operating Systems</span></div></div>
+        <div class="oi-stat"><div class="oi-stat-ic b"><i class="fas fa-image"></i></div><div><b>{{ ns.custom }}</b><span>Custom Icons</span></div></div>
+        <div class="oi-stat"><div class="oi-stat-ic c"><i class="fas fa-circle-exclamation"></i></div><div><b>{{ total_os - ns.custom }}</b><span>Using Default</span></div></div>
+    </div>
+
+    <div class="oi-toolbar">
+        <div class="oi-search">
+            <i class="fas fa-search"></i>
+            <input type="text" id="oiSearch" placeholder="Search operating systems..." autocomplete="off">
+        </div>
+        <div class="oi-chips" id="oiChips">
+            <button class="oi-chip active" data-filter="all">All</button>
+            <button class="oi-chip" data-filter="custom">Custom</button>
+            <button class="oi-chip" data-filter="default">Default</button>
+        </div>
+    </div>
+
+    <div class="oi-grid" id="oiGrid">
+        {% for os in os_options %}
+        {% set icon = icons|selectattr('os_name', 'equalto', os.value)|first %}
+        <div class="oi-card" data-state="{{ 'custom' if icon else 'default' }}" data-search="{{ (os.label ~ ' ' ~ os.value)|lower|e }}">
+            <span class="oi-tag {{ 'custom' if icon else 'default' }}">{{ 'Custom' if icon else 'Default' }}</span>
+            <div class="oi-icon" id="icon-{{ os.value|replace(':', '-') }}">
+                {% if icon %}
+                <img src="{{ icon.icon_path }}" alt="{{ os.label|e }}" loading="lazy">
+                {% else %}
+                <i class="{{ os.icon|default('fab fa-linux') }}"></i>
+                {% endif %}
+            </div>
+            <h3>{{ os.label }}</h3>
+            <code>{{ os.value }}</code>
+            {% if icon %}
+            <button class="oi-btn danger block" data-os="{{ os.value|e }}" data-label="{{ os.label|e }}" onclick="deleteIcon(this)"><i class="fas fa-trash"></i> Remove</button>
+            {% else %}
+            <button class="oi-btn primary block" data-os="{{ os.value|e }}" onclick="uploadForOS(this.dataset.os)"><i class="fas fa-plus"></i> Add Icon</button>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <div class="oi-empty" id="oiNoMatch">
+            <i class="fas fa-magnifying-glass"></i>
+            <div>No operating systems match your search.</div>
+        </div>
+    </div>
+
+    {# Upload modal #}
+    <div class="oi-modal" id="uploadModal">
+        <div class="oi-dialog">
+            <div class="oi-dhead">
+                <h3><i class="fas fa-cloud-arrow-up"></i> Upload OS Icon</h3>
+                <button type="button" class="oi-x" onclick="closeUploadModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="uploadForm" onsubmit="uploadIcon(event)" enctype="multipart/form-data">
+                <div class="oi-dbody">
+                    <label class="oi-label" for="osSelect">Operating System</label>
+                    <select class="oi-select" name="os_name" id="osSelect">
+                        <option value="">Select OS</option>
+                        {% for os in os_options %}
+                        <option value="{{ os.value }}">{{ os.label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label class="oi-label" for="osCustom">…or a custom OS name (Rocky, Alma, Arch, any name or keyword)</label>
+                    <input class="oi-select" type="text" name="os_custom" id="osCustom" placeholder="e.g. rocky  /  pve:rocky-9  /  My Custom OS">
+
+                    <label class="oi-label">Icon Image</label>
+                    <div class="oi-drop" id="dropZone" onclick="document.getElementById('iconFile').click()">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <p>Click to upload or drag and drop</p>
+                        <small>PNG, JPG, GIF, SVG, WEBP up to 5MB</small>
+                    </div>
+                    <input type="file" id="iconFile" name="icon" accept="image/*" style="display: none;" required>
+                    <div class="oi-preview" id="imagePreview">
+                        <img src="" alt="Preview">
+                        <div><b id="previewName"></b><span id="previewSize"></span></div>
+                        <button type="button" class="oi-x" title="Remove" onclick="clearFile()"><i class="fas fa-times"></i></button>
+                    </div>
+                </div>
+                <div class="oi-dfoot">
+                    <button type="button" class="oi-btn" onclick="closeUploadModal()">Cancel</button>
+                    <button type="submit" class="oi-btn primary" id="uploadBtn"><i class="fas fa-upload"></i> Upload Icon</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const MAX_SIZE = 5 * 1024 * 1024;
+    const modal = document.getElementById('uploadModal');
+    const fileInput = document.getElementById('iconFile');
+    const dropZone = document.getElementById('dropZone');
+    const preview = document.getElementById('imagePreview');
+
+    // ─── Modal ─────────────────────────────────────────────
+    function openUploadModal(osValue) {
+        document.getElementById('uploadForm').reset();
+        clearFile();
+        document.getElementById('osSelect').value = osValue || '';
+        modal.classList.add('open');
+    }
+    function uploadForOS(osValue) { openUploadModal(osValue); }
+    function closeUploadModal() {
+        modal.classList.remove('open');
+        document.getElementById('uploadForm').reset();
+        clearFile();
+    }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeUploadModal(); });
+    modal.addEventListener('mousedown', e => { if (e.target === modal) closeUploadModal(); });
+
+    // ─── File handling ─────────────────────────────────────
+    function formatSize(bytes) {
+        return bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1024 / 1024).toFixed(2) + ' MB';
+    }
+
+    function clearFile() {
+        fileInput.value = '';
+        preview.classList.remove('show');
+    }
+
+    function handleFile(file) {
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            showToast('Please choose an image file', 'warning');
+            clearFile();
+            return;
+        }
+        if (file.size > MAX_SIZE) {
+            showToast('File is too large (max 5MB)', 'warning');
+            clearFile();
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = e => {
+            preview.querySelector('img').src = e.target.result;
+            document.getElementById('previewName').textContent = file.name;
+            document.getElementById('previewSize').textContent = formatSize(file.size);
+            preview.classList.add('show');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+
+    ['dragenter', 'dragover'].forEach(ev => dropZone.addEventListener(ev, e => {
+        e.preventDefault();
+        dropZone.classList.add('drag');
+    }));
+    ['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, e => {
+        e.preventDefault();
+        dropZone.classList.remove('drag');
+    }));
+    dropZone.addEventListener('drop', e => {
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            fileInput.files = files;
+            handleFile(files[0]);
+        }
+    });
+
+    // ─── Upload ────────────────────────────────────────────
+    async function uploadIcon(event) {
+        event.preventDefault();
+
+        const file = fileInput.files[0];
+        if (!file) { showToast('Please select an icon image', 'warning'); return; }
+        if (!document.getElementById('osSelect').value && !document.getElementById('osCustom').value.trim()) { showToast('Select an OS or type a custom name', 'warning'); return; }
+        if (file.size > MAX_SIZE) { showToast('File is too large (max 5MB)', 'warning'); return; }
+
+        const btn = document.getElementById('uploadBtn');
+        const original = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading...';
+
+        try {
+            const response = await fetch('{{ url_for("upload_os_icon") }}', {
+                method: 'POST',
+                body: new FormData(document.getElementById('uploadForm'))
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                showToast('Icon uploaded successfully', 'success');
+                closeUploadModal();
+                setTimeout(() => window.location.reload(), 900);
+            } else {
+                showToast(data.error || 'Upload failed', 'danger');
+                btn.disabled = false;
+                btn.innerHTML = original;
+            }
+        } catch (error) {
+            showToast('Upload failed: ' + error.message, 'danger');
+            btn.disabled = false;
+            btn.innerHTML = original;
+        }
+    }
+
+    // ─── Delete ────────────────────────────────────────────
+    async function deleteIcon(btn) {
+        const osName = btn.dataset.os;
+        const label = btn.dataset.label || osName;
+        if (!confirm(`Remove the custom icon for "${label}"?\nThe default icon will be used instead.`)) return;
+
+        showLoading();
+        try {
+            const response = await fetch(`/os-icons/${encodeURIComponent(osName)}/delete`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                showToast('Icon removed successfully', 'success');
+                setTimeout(() => window.location.reload(), 900);
+            } else {
+                showToast(data.error || 'Failed to remove icon', 'danger');
+            }
+        } catch (error) {
+            showToast('Failed to remove icon: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // ─── Search + filter ───────────────────────────────────
+    (function () {
+        const search = document.getElementById('oiSearch');
+        const chips = document.querySelectorAll('#oiChips .oi-chip');
+        const cards = document.querySelectorAll('#oiGrid .oi-card');
+        const noMatch = document.getElementById('oiNoMatch');
+        let active = 'all';
+
+        function apply() {
+            const q = search.value.trim().toLowerCase();
+            let shown = 0;
+            cards.forEach(c => {
+                const show = (active === 'all' || c.dataset.state === active) && (!q || c.dataset.search.includes(q));
+                c.classList.toggle('hidden', !show);
+                if (show) shown++;
+            });
+            noMatch.style.display = shown === 0 ? 'block' : 'none';
+        }
+
+        search.addEventListener('input', apply);
+        chips.forEach(ch => ch.addEventListener('click', () => {
+            chips.forEach(x => x.classList.remove('active'));
+            ch.classList.add('active');
+            active = ch.dataset.filter;
+            apply();
+        }));
+    })();
+</script>
+{% endblock %}

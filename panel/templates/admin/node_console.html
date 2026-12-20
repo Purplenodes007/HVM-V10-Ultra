@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+
+{% block title %}Node Console · {{ node.name }} · {{ panel_name }}{% endblock %}
+{% block header_title %}Node Console · {{ node.name }} <span class="badge badge-warning" style="font-size:.65rem;vertical-align:middle;"><i class="fas fa-shield-halved"></i> ADMIN</span>{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<style>
+    .cs-chip { display:inline-flex; align-items:center; gap:.4rem; padding:.35rem .7rem; border-radius:9px; font-size:.78rem; font-weight:700; border:1px solid; }
+    .cs-chip.red { color:#f87171; border-color:rgba(239,68,68,.5); background:rgba(239,68,68,.1); }
+    .cs-chip.red b { background:#ef4444; color:#fff; border-radius:5px; padding:0 .35rem; font-size:.65rem; }
+    .cs-chip.warn { color:#f59e0b; border-color:rgba(245,158,11,.5); background:rgba(245,158,11,.1); }
+    .cs-note { text-align:left; padding:.8rem .9rem; margin-bottom:1rem; border-radius:10px; font-size:.82rem; line-height:1.5; border:1px solid rgba(245,158,11,.4); background:rgba(245,158,11,.08); }
+    .cs-note b:first-child { color:#f59e0b; }
+    .cs-hints { display:flex; flex-wrap:wrap; gap:1rem; font-size:.72rem; color:var(--text-muted); padding:.1rem .4rem; }
+    .cs-hints i { color:var(--accent-danger); margin-right:.25rem; }
+    .cs { display:flex; flex-direction:column; gap:.8rem; height:calc(100vh - 150px); min-height:420px; }
+    .cs-bar { display:flex; align-items:center; justify-content:space-between; gap:.6rem; flex-wrap:wrap;
+              padding:.6rem .9rem; border:1px solid var(--border-color); border-radius:14px; background:var(--bg-secondary); }
+    .cs-title { display:flex; align-items:center; gap:.6rem; min-width:0; }
+    .cs-title h2 { margin:0; font-size:1rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .cs-title small { color:var(--text-muted); }
+    .cs-state { display:inline-flex; align-items:center; gap:.4rem; padding:.2rem .6rem; border-radius:999px; font-size:.75rem; font-weight:650;
+                background:var(--bg-tertiary); color:var(--text-secondary); }
+    .cs-state i { width:8px; height:8px; border-radius:50%; background:var(--text-muted); }
+    .cs-state.ok i { background:var(--accent-success); box-shadow:0 0 0 3px rgba(16,185,129,.2); }
+    .cs-state.busy i { background:var(--accent-warning); animation:csb 1s infinite; }
+    .cs-state.bad i { background:var(--accent-danger); }
+    @keyframes csb { 50% { opacity:.3; } }
+    .cs-tools { display:flex; gap:.35rem; flex-wrap:wrap; }
+    .cs-btn { display:inline-flex; align-items:center; gap:.4rem; padding:.4rem .75rem; border-radius:9px; border:1px solid var(--border-color);
+              background:var(--bg-tertiary); color:var(--text-primary); cursor:pointer; font-size:.82rem; font-weight:600; }
+    .cs-btn:hover { border-color:var(--accent-primary); color:var(--accent-primary); }
+    .cs-btn.primary { background:var(--accent-primary); border-color:var(--accent-primary); color:#fff; }
+    .cs-btn.primary:hover { color:#fff; opacity:.9; }
+    .cs-btn.danger:hover { border-color:var(--accent-danger); color:var(--accent-danger); }
+    .cs-term { flex:1; min-height:0; position:relative; border:1px solid var(--border-color); border-radius:14px; overflow:hidden; padding:10px 6px 6px 12px; background:var(--term-bg, #0b0f16); }
+    .cs-term .xterm, .cs-term .xterm-viewport { background:transparent !important; }
+    .cs-term > div { height:100%; }
+    .cs-msg { position:absolute; inset:0; display:none; place-items:center; text-align:center; padding:1.5rem; z-index:5;
+              background:color-mix(in srgb, var(--term-bg, #0b0f16) 88%, transparent); color:var(--term-fg, #e6edf3); }
+    .cs-msg.show { display:grid; }
+    .cs-msg p { margin:.4rem 0 1rem; opacity:.85; max-width:420px; }
+    .cs-form { display:none; grid-template-columns:2fr 1fr 1fr 2fr auto; gap:.5rem; padding:.7rem .9rem; border:1px solid var(--border-color); border-radius:14px; background:var(--bg-secondary); align-items:end; }
+    .cs-form.show { display:grid; }
+    .cs-form label { display:block; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); margin-bottom:.25rem; }
+    .cs-form input { width:100%; padding:.5rem .65rem; border-radius:9px; border:1px solid var(--border-color); background:var(--bg-tertiary); color:var(--text-primary); font:600 .85rem ui-monospace,Menlo,Consolas,monospace; }
+    .cs-form input:focus { outline:none; border-color:var(--accent-primary); }
+    .cs-est { position:absolute; inset:0; z-index:6; display:none; place-items:center; text-align:center; background:var(--term-bg,#0b0f16); color:var(--term-fg,#e6edf3); }
+    .cs-est.show { display:grid; }
+    .cs-est .ring { width:46px; height:46px; margin:0 auto 1rem; border-radius:50%; border:3px solid rgba(128,128,128,.3); border-top-color:var(--accent-primary); animation:csr .8s linear infinite; }
+    @keyframes csr { to { transform:rotate(360deg); } }
+    .cs-est small { opacity:.7; }
+    @media (max-width:900px) { .cs-form.show { grid-template-columns:1fr 1fr; } .cs-form .cs-btn { grid-column:1 / -1; justify-content:center; } }
+    .cs-keys { display:none; gap:.35rem; overflow-x:auto; }
+    .cs-keys .cs-btn { padding:.35rem .6rem; flex-shrink:0; }
+    @media (max-width:768px) {
+        .cs { height:calc(100vh - 130px); }
+        .cs-keys { display:flex; }
+        .cs-btn span { display:none; }
+        .cs-keys .cs-btn span { display:inline; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cs" id="cs">
+    <div class="cs-bar">
+        <div class="cs-title">
+            <span class="cs-chip red"><i class="fas fa-server"></i> NODE: {{ node.name }} <b>{{ 'HOST' if node.is_local else 'REMOTE' }}</b></span>
+            <span class="cs-chip warn"><i class="fas fa-triangle-exclamation"></i> Root Access</span>
+            <span class="cs-state busy" id="csState"><i></i><b id="csStateText">Connecting…</b></span>
+        </div>
+        <div class="cs-tools">
+            <button class="cs-btn" id="csSmaller" title="Smaller font"><i class="fas fa-minus"></i></button>
+            <button class="cs-btn" id="csBigger" title="Bigger font"><i class="fas fa-plus"></i></button>
+            <button class="cs-btn" id="csCopy" title="Copy selection"><i class="fas fa-copy"></i><span>Copy</span></button>
+            <button class="cs-btn" id="csFull" title="Fullscreen"><i class="fas fa-expand"></i></button>
+            <button class="cs-btn" id="csReconnect" title="Reconnect"><i class="fas fa-rotate-right"></i></button>
+            <a class="cs-btn danger" href="{{ url_for('admin_nodes') }}" title="Exit"><i class="fas fa-circle-xmark"></i><span>Exit</span></a>
+        </div>
+    </div>
+
+    <div class="cs-term" id="csTermWrap">
+        <div class="cs-est" id="csEst">
+            <div style="max-width:440px;padding:1rem"><h3 style="margin:0 0 1rem"><i class="fas fa-server" style="color:#ef4444"></i> Establishing SSH connection…</h3>
+            <div class="cs-note"><b><i class="fas fa-bolt"></i> ONE-CLICK ROOT SHELL</b><br>Connecting you straight into the root shell of the node host — no IP, no port, no password. Every keystroke runs as <b>root</b> on this node.</div>
+            <div class="ring"></div><small id="csEstStep">Connecting to {{ node.name }}…</small></div>
+        </div>
+        <div id="terminal"></div>
+        <div class="cs-msg" id="csMsg">
+            <div>
+                <i class="fas fa-plug-circle-xmark" style="font-size:2rem;opacity:.7"></i>
+                <p id="csMsgText">Disconnected.</p>
+                <button class="cs-btn primary" id="csMsgBtn"><i class="fas fa-rotate-right"></i> Reconnect</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="cs-hints"><span><i class="fas fa-shield-halved"></i> Full root access to node host</span>
+        <span><i class="fas fa-keyboard"></i> {% if node.is_local %}All standard shell commands available{% else %}Remote node: line mode (no vim/top){% endif %}</span>
+        <span><i class="fas fa-paste"></i> Paste: Ctrl+Shift+V</span><span><i class="fas fa-triangle-exclamation"></i> Use with extreme caution</span></div>
+    <div class="cs-keys" id="csKeys">
+        <button class="cs-btn" data-k="&#27;"><span>Esc</span></button>
+        <button class="cs-btn" data-k="&#9;"><span>Tab</span></button>
+        <button class="cs-btn" id="csCtrl"><span>Ctrl</span></button>
+        <button class="cs-btn" data-k="&#27;[A"><span>↑</span></button>
+        <button class="cs-btn" data-k="&#27;[B"><span>↓</span></button>
+        <button class="cs-btn" data-k="&#27;[D"><span>←</span></button>
+        <button class="cs-btn" data-k="&#27;[C"><span>→</span></button>
+        <button class="cs-btn" data-k="|"><span>|</span></button>
+        <button class="cs-btn" data-k="/"><span>/</span></button>
+        <button class="cs-btn" data-k="-"><span>-</span></button>
+    </div>
+</div>
+<script type="application/json" id="vpsData">{{ {'id': node.id, 'name': node.name}|tojson }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-web-links@0.11.0/lib/addon-web-links.js"></script>
+<script>
+(function () {
+    const $ = id => document.getElementById(id);
+    const vps = JSON.parse($('vpsData').textContent);
+    const THEMES = {
+        dark:  { background:'#0b0f16', foreground:'#e6edf3', cursor:'#22d3ee', cursorAccent:'#0b0f16', selectionBackground:'rgba(34,211,238,.3)',
+                 black:'#1b2230', red:'#f87171', green:'#34d399', yellow:'#fbbf24', blue:'#60a5fa', magenta:'#c084fc', cyan:'#22d3ee', white:'#d3dae4',
+                 brightBlack:'#566274', brightRed:'#fca5a5', brightGreen:'#6ee7b7', brightYellow:'#fde68a', brightBlue:'#93c5fd', brightMagenta:'#d8b4fe', brightCyan:'#67e8f9', brightWhite:'#ffffff' },
+        light: { background:'#fbfcfe', foreground:'#1f2937', cursor:'#4f46e5', cursorAccent:'#fbfcfe', selectionBackground:'rgba(79,70,229,.22)',
+                 black:'#1f2937', red:'#c62828', green:'#15803d', yellow:'#a16207', blue:'#1d4ed8', magenta:'#7e22ce', cyan:'#0e7490', white:'#6b7280',
+                 brightBlack:'#4b5563', brightRed:'#dc2626', brightGreen:'#16a34a', brightYellow:'#ca8a04', brightBlue:'#2563eb', brightMagenta:'#9333ea', brightCyan:'#0891b2', brightWhite:'#111827' }
+    };
+    const curTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
+    function applyTermTheme() {
+        const t = THEMES[curTheme()];
+        term.options.theme = t;
+        const w = $('csTermWrap');
+        w.style.setProperty('--term-bg', t.background); w.style.setProperty('--term-fg', t.foreground);
+        w.style.background = t.background;
+    }
+
+    let fontSize = 14;
+    try { const f = parseInt(localStorage.getItem('consoleFont'), 10); if (f >= 10 && f <= 24) fontSize = f; } catch (_) {}
+
+    const term = new Terminal({
+        cursorBlink: true, cursorStyle: 'bar', fontSize, lineHeight: 1.25, scrollback: 8000, allowProposedApi: true,
+        fontFamily: "'JetBrains Mono', ui-monospace, Menlo, Consolas, 'Courier New', monospace",
+        theme: THEMES[curTheme()]
+    });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    try { term.loadAddon(new WebLinksAddon.WebLinksAddon()); } catch (_) {}
+    term.open($('terminal'));
+    applyTermTheme();
+
+    const socket = io(window.location.origin, { transports: ['polling', 'websocket'], upgrade: true, timeout: 20000, path: '/socket.io', reconnectionAttempts: 8 });
+    let connected = false, connecting = false, ctrl = false, userClosed = false;
+
+    function state(kind, text) {
+        $('csState').className = 'cs-state ' + kind;
+        $('csStateText').textContent = text;
+    }
+    function showMsg(text) { $('csMsgText').textContent = text; $('csMsg').classList.add('show'); }
+    function hideMsg() { $('csMsg').classList.remove('show'); }
+    function doFit() { try { fit.fit(); } catch (_) {} if (connected) socket.emit('nshell_resize', { node_id: vps.id, cols: term.cols, rows: term.rows }); }
+
+    const NODE_MODE = true;
+    function connect() {
+        if (connecting) return;
+        connecting = true; connected = false; userClosed = false;
+        hideMsg(); term.clear();
+        state('busy', 'Connecting…');
+        doFitQuiet();
+        const p = { node_id: vps.id, cols: term.cols, rows: term.rows };
+        startEst();
+        socket.emit('nshell_connect', p);
+    }
+    function doFitQuiet() { try { fit.fit(); } catch (_) {} }
+
+    socket.on('connect', () => { if (!connected && !connecting) connect(); });
+    const EST_STEPS = ['Locating node {{ node.name|e }}…', 'Establishing SSH connection…', 'Authenticating as root…', 'Opening the node terminal…'];
+    const EST_MIN = 3200;   // show the "Establishing SSH connection" screen for a few seconds
+    let estStart = 0, estTimer = null;
+    function startEst() {
+        estStart = Date.now(); $('csEst').classList.add('show');
+        let i = 0; $('csEstStep').textContent = EST_STEPS[0];
+        clearInterval(estTimer);
+        estTimer = setInterval(() => { i = Math.min(i + 1, EST_STEPS.length - 1); $('csEstStep').textContent = EST_STEPS[i]; }, EST_MIN / EST_STEPS.length);
+    }
+    function endEst(cb) {
+        const wait = Math.max(0, EST_MIN - (Date.now() - estStart));
+        setTimeout(() => { clearInterval(estTimer); $('csEst').classList.remove('show'); if (cb) cb(); }, wait);
+    }
+    socket.on('nshell_connected', d => {
+        connecting = false; connected = true;
+        state('ok', 'Connected'); hideMsg();
+        endEst(() => { doFit(); term.focus(); });
+    });
+    socket.on('nshell_output', d => term.write(d));
+    socket.on('nshell_error', e => {
+        connecting = false; connected = false;
+        clearInterval(estTimer); $('csEst').classList.remove('show');
+        state('bad', 'Error'); showMsg((e && e.error) || 'Could not open the console.');
+    });
+    socket.on('nshell_closed', () => {
+        connecting = false; connected = false;
+        state('bad', 'Disconnected');
+        if (!userClosed) showMsg('The shell was closed. Reconnect to open a new root shell.');
+    });
+    socket.on('disconnect', () => { if (connected) { connected = false; state('bad', 'Panel connection lost'); showMsg('Connection to the panel was lost.'); } });
+
+    term.onData(data => {
+        if (!connected) return;
+        if (ctrl && data.length === 1) {
+            const c = data.toUpperCase().charCodeAt(0);
+            if (c >= 64 && c <= 95) data = String.fromCharCode(c - 64);
+            ctrl = false; $('csCtrl').classList.remove('primary');
+        }
+        socket.emit('nshell_input', { input: data });
+    });
+
+    // toolbar
+    function setFont(n) {
+        fontSize = Math.max(10, Math.min(24, n)); term.options.fontSize = fontSize;
+        try { localStorage.setItem('consoleFont', fontSize); } catch (_) {}
+        doFit();
+    }
+    $('csSmaller').onclick = () => setFont(fontSize - 1);
+    $('csBigger').onclick = () => setFont(fontSize + 1);
+    $('csCopy').onclick = async () => { const t = term.getSelection(); if (t) { try { await navigator.clipboard.writeText(t); } catch (_) {} } term.focus(); };
+    $('csFull').onclick = () => { const el = $('cs'); if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen && el.requestFullscreen(); };
+    function reconnect() { if (connected) { userClosed = true; socket.emit('nshell_disconnect', {}); } connected = false; connecting = false; setTimeout(connect, 250); }
+    $('csReconnect').onclick = reconnect; $('csMsgBtn').onclick = reconnect;
+    $('csCtrl').onclick = () => { ctrl = !ctrl; $('csCtrl').classList.toggle('primary', ctrl); term.focus(); };
+    document.querySelectorAll('#csKeys [data-k]').forEach(b => b.onclick = () => { if (connected) socket.emit('nshell_input', { input: b.dataset.k }); term.focus(); });
+
+    // theme + layout
+    document.addEventListener('themechange', applyTermTheme);
+    new MutationObserver(applyTermTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    new ResizeObserver(() => doFit()).observe($('csTermWrap'));
+    window.addEventListener('resize', doFit);
+    window.addEventListener('beforeunload', () => { if (connected) socket.emit('nshell_disconnect', {}); });
+    state('busy', 'Connecting…');
+    setTimeout(doFit, 50);
+})();
+</script>
+{% endblock %}

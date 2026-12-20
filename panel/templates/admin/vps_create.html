@@ -1,0 +1,1660 @@
+{% extends "base.html" %}
+
+{% block title %}Create New VPS - {{ panel_name }}{% endblock %}
+{% block header_title %}Create New VPS{% endblock %}
+
+{% block breadcrumbs %}
+<style>
+.rtx-sw{position:relative;display:inline-block;width:42px;height:24px;flex:none}
+.rtx-sw input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:2}
+.rtx-track{position:absolute;inset:0;border-radius:999px;background:var(--border-color,#334);transition:background .3s}
+.rtx-track::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.22,1,.36,1);box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.rtx-sw input:checked+.rtx-track{background:linear-gradient(135deg,var(--accent-primary),var(--accent-secondary,#8b5cf6))}
+.rtx-sw input:checked+.rtx-track::after{transform:translateX(18px)}
+.rtx-box{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .45s cubic-bezier(.22,1,.36,1),opacity .35s,margin-top .35s;margin-top:0}
+.rtx-box.open{grid-template-rows:1fr;opacity:1;margin-top:.8rem}
+.rtx-inner{overflow:hidden;min-height:0}
+.rtx-fade{animation:rtxIn .35s ease}
+@keyframes rtxIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+    @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to   { opacity: 1; }
+    }
+    @keyframes slideDown {
+        from { opacity: 0; transform: translateY(-8px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pulse-subtle {
+        0%, 100% { transform: scale(1); }
+        50%       { transform: scale(1.02); }
+    }
+
+    .animated-fade-in-up { animation: fadeInUp 0.45s ease both; }
+
+    .vps-card {
+        background: var(--bg-secondary);
+        border-radius: 10px;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -1px rgba(0,0,0,.06);
+    }
+
+    .form-control { transition: border-color .25s, box-shadow .25s, transform .2s; }
+    .form-control:focus {
+        border-color: var(--accent-primary, #3b82f6);
+        box-shadow: 0 0 0 3px rgba(59,130,246,.2);
+        transform: translateY(-1px);
+        outline: none;
+    }
+
+    .animated-collapse {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition: grid-template-rows .4s cubic-bezier(.4,0,.2,1), opacity .35s ease;
+    }
+    .animated-collapse > .collapse-inner { overflow: hidden; }
+    .animated-collapse.show {
+        grid-template-rows: 1fr;
+        opacity: 1;
+    }
+
+    .btn-primary { transition: all .25s ease; position: relative; overflow: hidden; }
+    .btn-primary i { transition: transform .2s ease; }
+    .btn-primary:hover i { transform: translateX(2px) scale(1.1); }
+
+    .checkbox-container input[type="checkbox"] {
+        accent-color: var(--accent-primary, #3b82f6);
+        width: 1.1rem; height: 1.1rem;
+        cursor: pointer;
+        transition: transform .2s;
+    }
+    .checkbox-container input[type="checkbox"]:checked { transform: scale(1.15); }
+
+    .badge-lxc {
+        display: inline-flex; align-items: center; gap: .3rem;
+        background: rgba(59,130,246,.12); color: #3b82f6;
+        border: 1px solid rgba(59,130,246,.25);
+        padding: .2rem .55rem; border-radius: 4px;
+        font-size: .75rem; font-weight: 600;
+        animation: fadeIn .25s ease;
+    }
+    .badge-kvm {
+        display: inline-flex; align-items: center; gap: .3rem;
+        background: rgba(16,185,129,.12); color: #10b981;
+        border: 1px solid rgba(16,185,129,.25);
+        padding: .2rem .55rem; border-radius: 4px;
+        font-size: .75rem; font-weight: 600;
+        animation: fadeIn .25s ease;
+    }
+    .badge-kvm-real {
+        display: inline-flex; align-items: center; gap: .3rem;
+        background: rgba(139,92,246,.12); color: var(--accent-secondary);
+        border: 1px solid rgba(139,92,246,.25);
+        padding: .2rem .55rem; border-radius: 4px;
+        font-size: .75rem; font-weight: 600;
+        animation: fadeIn .25s ease;
+    }
+    .badge-bios {
+        display: inline-flex; align-items: center; gap: .3rem;
+        background: rgba(234,88,12,.12); color: #ea580c;
+        border: 1px solid rgba(234,88,12,.25);
+        padding: .2rem .55rem; border-radius: 4px;
+        font-size: .75rem; font-weight: 600;
+        animation: fadeIn .25s ease;
+    }
+
+    .info-box {
+        border-radius: 6px; padding: .85rem 1rem;
+        margin-top: .75rem; font-size: .9rem;
+        animation: slideDown .3s ease;
+    }
+    .info-box.blue   { background: rgba(59,130,246,.06);  border: 1px solid rgba(59,130,246,.18);  color: var(--text-secondary); }
+    .info-box.green  { background: rgba(16,185,129,.06);  border: 1px solid rgba(16,185,129,.18);  color: var(--text-secondary); }
+    .info-box.amber  { background: rgba(245,158,11,.06);  border-left: 4px solid #f59e0b;          color: var(--text-secondary); }
+    .info-box.red    { background: rgba(239,68,68,.06);   border-left: 4px solid #ef4444;          color: var(--text-secondary); }
+    .info-box.purple { background: rgba(139,92,246,.06);  border-left: 4px solid var(--accent-secondary);          color: var(--text-secondary); }
+    .info-box.orange { background: rgba(234,88,12,.06);   border-left: 4px solid #ea580c;          color: var(--text-secondary); }
+
+    .summary-item { transition: transform .2s ease; }
+    .summary-item:hover { transform: translateY(-2px); }
+
+    #node-health-status { animation: slideDown .3s ease; }
+
+    .bios-chip {
+        display: inline-flex; align-items: center; gap: .3rem;
+        padding: .28rem .65rem; border-radius: 20px;
+        font-size: .78rem; font-weight: 600; cursor: pointer;
+        border: 2px solid transparent;
+        transition: all .2s;
+        user-select: none;
+    }
+    .bios-chip.machine   { background: rgba(var(--accent-primary-rgb), .1);  color: var(--accent-primary); border-color: rgba(var(--accent-primary-rgb), .2); }
+    .bios-chip.machine:hover, .bios-chip.machine.active { background: var(--accent-primary); color: #fff; border-color: var(--accent-primary); }
+
+    .bios-preview-box {
+        margin-top: 1rem;
+        background: rgba(0,0,0,.04);
+        border: 1px solid rgba(234,88,12,.15);
+        border-radius: 6px;
+        padding: 1rem;
+        font-family: 'Courier New', monospace;
+        font-size: .82rem;
+        line-height: 1.65;
+    }
+    .bios-preview-box .bios-line    { color: #ea580c; display: block; margin: .15rem 0; }
+    .bios-preview-box .bios-comment { color: var(--text-muted); font-size: .78rem; }
+
+    /* ── OS logo cards ── */
+    .os-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .75rem; }
+    .os-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center;
+        padding: 1rem .6rem .85rem; border-radius: 14px; cursor: pointer; background: var(--bg-tertiary);
+        border: 1.5px solid var(--border-color); color: var(--text-primary); font: inherit;
+        transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+    .os-card:hover { transform: translateY(-2px); border-color: var(--border-light); }
+    .os-card.active { border-color: var(--accent-primary); box-shadow: 0 0 0 4px rgba(var(--accent-primary-rgb), .14); }
+    .os-logo { width: 48px; height: 48px; border-radius: 13px; display: grid; place-items: center; font-size: 1.6rem; color: #fff;
+        background: #64748b; overflow: hidden; font-weight: 800; letter-spacing: -.02em; }
+    .os-logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; padding: 4px; }
+    .os-name { font-weight: 600; font-size: .86rem; line-height: 1.25; word-break: break-word; }
+    .os-ver { font-size: .72rem; color: var(--text-muted); word-break: break-all; }
+    .os-tick { position: absolute; top: .45rem; right: .45rem; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+        font-size: .6rem; color: #fff; background: var(--accent-primary); opacity: 0; transform: scale(.6); transition: .15s; }
+    .os-card.active .os-tick { opacity: 1; transform: none; }
+    .os-dl { position: absolute; top: .45rem; left: .45rem; font-size: .6rem; font-weight: 700; padding: .1rem .4rem; border-radius: 999px;
+        background: rgba(56, 189, 248, .15); color: var(--accent-info); }
+
+    /* ── Proxmox panel ── */
+    .pve-panel { margin: 1.5rem 0; border: 1.5px solid rgba(240, 138, 36, .35) !important; }
+    .pve-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; background: rgba(240, 138, 36, .06); }
+    .badge-pve { font-size: .72rem; font-weight: 600; padding: .2rem .55rem; border-radius: 999px; background: rgba(240, 138, 36, .15); color: #f08a24; }
+    .pve-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    .pve-kind { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: .75rem; text-align: left; align-items: center;
+        padding: .9rem 1rem; border-radius: 14px; border: 1.5px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary);
+        cursor: pointer; font: inherit; transition: .18s; }
+    .pve-kind i { grid-row: 1 / 3; font-size: 1.35rem; color: var(--text-muted); width: 2rem; text-align: center; }
+    .pve-kind small { color: var(--text-muted); font-size: .76rem; }
+    .pve-kind.active { border-color: #f08a24; box-shadow: 0 0 0 4px rgba(240, 138, 36, .13); }
+    .pve-kind.active i { color: #f08a24; }
+    .pve-empty { grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 1.5rem; border: 1.5px dashed var(--border-color); border-radius: 14px; }
+    body.is-pve .lxd-only { display: none !important; }
+
+    @media (max-width: 640px) {
+        .pve-kinds { grid-template-columns: 1fr; }
+        .os-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        #createVPSForm .grid-2 { grid-template-columns: 1fr; }
+        #createVPSForm .btn { justify-content: center; }
+    }
+
+.ip-tabs{display:flex;gap:.4rem;flex-wrap:wrap}
+.ip-tab{flex:1;min-width:150px;padding:.55rem .8rem;border-radius:10px;border:1px solid var(--border-color);background:var(--bg-tertiary);color:var(--text-secondary);cursor:pointer;font-weight:600;font-size:.85rem}
+.ip-tab.active{background:var(--accent-primary);border-color:var(--accent-primary);color:#fff}
+</style>
+
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}"       class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_vps') }}"       class="breadcrumb-item">VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Create</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="container animated-fade-in-up" style="max-width:1200px;margin:0 auto;padding:0 1rem;">
+    <div class="card vps-card">
+
+        <div class="card-header" style="border-bottom:1px solid rgba(0,0,0,.08);">
+            <h3 class="card-title" style="margin:0;display:flex;align-items:center;gap:.5rem;">
+                <i class="fas fa-plus-circle" style="color:var(--accent-primary,#3b82f6);"></i>
+                New Virtual Private Server
+            </h3>
+        </div>
+
+        <div class="card-body">
+            <form id="createVPSForm" novalidate>
+
+                <!-- ── Basic Info ─────────────────────────────────── -->
+                <div class="grid grid-2">
+
+                    <div class="form-group">
+                        <label class="form-label">Owner <span style="color:var(--accent-danger);">*</span></label>
+                        <select id="user_id" class="form-control" required>
+                            <option value="">Select user…</option>
+                            {% for user in users %}
+                            <option value="{{ user.id }}"
+                                {% if request.args.user_id == user.id|string %}selected{% endif %}>
+                                {{ user.username }} ({{ user.email }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Node <span style="color:var(--accent-danger);">*</span></label>
+                        <select id="node_id" class="form-control" required>
+                            <option value="">Select node…</option>
+                            {% for node in nodes %}
+                            <option value="{{ node.id }}"
+                                    data-type="{{ node.node_type or 'lxd' }}"
+                                    data-used="{{ node.used_vps }}"
+                                    data-total="{{ node.total_vps }}"
+                                    {% if preselect_node and preselect_node == node.id|string %}selected{% endif %}>
+                                {% if node.node_type == 'proxmox' %}[Proxmox] {% endif %}{{ node.name }} ({{ node.location }}) — {{ node.used_vps }}/{{ node.total_vps }} VPS
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div id="node-health-status" style="margin-top:.5rem;display:none;"></div>
+                    </div>
+
+                    <!-- Virtualization Type -->
+                    <div class="form-group lxd-only">
+                        <label class="form-label">Virtualization Type <span style="color:var(--accent-danger);">*</span></label>
+                        <select id="virt_type" class="form-control" required>
+                            <option value="lxc" selected>LXC — Lightweight Container</option>
+                            <option value="kvm">KVM — Shared Kernel</option>
+                            <option value="kvm_vm">KVM — Virtual Machine</option>
+                        </select>
+                        <div id="virt-help" style="margin-top:.5rem;transition:opacity .25s;">
+                            <span class="badge-lxc"><i class="fas fa-box"></i> LXC Container</span>
+                            <span style="color:var(--text-muted);font-size:.85rem;margin-left:.4rem;">
+                                Shared host kernel. Lightweight, fast boot, lower overhead.
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Hostname</label>
+                        <input type="text" id="hostname" class="form-control"
+                               placeholder="e.g. my-vps-01"
+                               pattern="^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?$">
+                        <small style="color:var(--text-muted);">Leave blank for auto-generated name</small>
+                    </div>
+
+                    <div class="form-group lxd-only" style="grid-column:1/-1;">
+                        <label class="form-label">Operating System <span style="color:var(--accent-danger);">*</span></label>
+                        <select id="os_version" class="form-control" required style="display:none;">
+                            {% for os in os_options %}
+                            <option value="{{ os.value }}" {% if loop.index == 1 %}selected{% endif %}>{{ os.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="os-grid" id="osGrid">
+                            {% for os in os_options %}
+                            <button type="button" class="os-card{% if loop.index == 1 %} active{% endif %}" data-value="{{ os.value }}"
+                                    data-os="{{ os.icon }}" data-label="{{ os.label }}" data-icon="{{ os_icon_map.get(os.value, '') }}">
+                                <span class="os-logo"></span>
+                                <span class="os-name">{{ os.label.split(' (')[0] }}</span>
+                                <span class="os-ver">{{ os.version }}{% if '(' in os.label %} · {{ os.label.split('(')[1].rstrip(')') }}{% endif %}</span>
+                                <span class="os-tick"><i class="fas fa-check"></i></span>
+                            </button>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">CPU Cores <span style="color:var(--accent-danger);">*</span></label>
+                        <input type="number" id="cpu" class="form-control"
+                               value="2" min="1" max="64" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">RAM (GB) <span style="color:var(--accent-danger);">*</span></label>
+                        <input type="number" id="ram" class="form-control"
+                               value="2" min="1" max="128" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Disk (GB) <span style="color:var(--accent-danger);">*</span></label>
+                        <input type="number" id="disk" class="form-control"
+                               value="20" min="5" max="2000" required>
+                    </div>
+                </div><!-- /grid -->
+
+
+                <!-- ══════════════════════════════════════════════════
+                     ── Custom SeaBIOS / Hardware Profile (Optional) ──
+                     ══════════════════════════════════════════════════ -->
+                <!-- ══ Proxmox VE options (shown for Proxmox nodes) ══ -->
+                <div class="card pve-panel" id="pvePanel" style="display:none;">
+                    <div class="card-header pve-head">
+                        <h4 style="margin:0;display:flex;align-items:center;gap:.5rem;">
+                            <i class="fas fa-cubes" style="color:#f08a24;"></i> Proxmox VE
+                            <span class="badge-pve" id="pveNodeBadge">loading…</span>
+                        </h4>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="loadPveOptions(true)"><i class="fas fa-rotate"></i></button>
+                    </div>
+                    <div class="card-body">
+                        <div id="pveError" class="info-box red" style="display:none;"></div>
+
+                        <label class="form-label">Guest Type</label>
+                        <div class="pve-kinds">
+                            <button type="button" class="pve-kind active" data-kind="lxc">
+                                <i class="fas fa-box"></i><b>LXC Container</b><small>Fast, light, from CT template</small></button>
+                            <button type="button" class="pve-kind" data-kind="qemu">
+                                <i class="fas fa-desktop"></i><b>KVM Virtual Machine</b><small>Full VM, clone of a cloud-init template</small></button>
+                        </div>
+
+                        <div id="pveLxcBox" style="margin-top:1.25rem;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;">
+                                <label class="form-label" style="margin:0;">Operating System Template <span style="color:var(--accent-danger);">*</span></label>
+                                <input type="text" id="pveTplSearch" class="form-control" placeholder="Search templates…" style="max-width:240px;padding:.45rem .7rem;">
+                            </div>
+                            <div class="os-grid" id="pveTplGrid" style="margin-top:.75rem;"><div class="pve-empty"><i class="fas fa-spinner fa-spin"></i> Loading templates…</div></div>
+                            <small style="color:var(--text-muted);display:block;margin-top:.5rem;"><i class="fas fa-cloud-arrow-down"></i> Templates marked <b>Download</b> are fetched to the Proxmox node automatically on create.</small>
+                        </div>
+
+                        <div id="pveQemuBox" style="display:none;margin-top:1.25rem;">
+                            <label class="form-label">VM Template to Clone <span style="color:var(--accent-danger);">*</span></label>
+                            <div class="os-grid" id="pveVmGrid"></div>
+                            <div class="info-box purple" style="margin-top:.75rem;font-size:.85rem;">
+                                <i class="fas fa-info-circle" style="color:#8b5cf6;"></i>
+                                Create a VM in Proxmox from a cloud image (Ubuntu/Debian cloud-init), add a <b>Cloud-Init drive</b>, then right-click &rarr; <b>Convert to template</b>. It appears here.
+                            </div>
+                        </div>
+
+                        <div class="grid grid-2" style="margin-top:1.25rem;">
+                            <div class="form-group">
+                                <label class="form-label">Disk Storage</label>
+                                <select id="pve_storage" class="form-control"></select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Network Bridge</label>
+                                <select id="pve_bridge" class="form-control"></select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">IPv4 Address / CIDR</label>
+                                <input type="text" id="pve_ip_cidr" class="form-control" placeholder="dhcp  or  203.0.113.25/24">
+                                <small style="color:var(--text-muted);">Leave empty for DHCP</small>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Gateway</label>
+                                <input type="text" id="pve_gateway" class="form-control" placeholder="203.0.113.1">
+                            </div>
+                            <div class="form-group" style="grid-column:1/-1;border:1px solid var(--border,#2a3350);border-radius:10px;padding:.9rem;">
+                                <label style="display:flex;gap:.7rem;align-items:center;cursor:pointer;font-weight:600;">
+                                    <span class="rtx-sw"><input type="checkbox" id="pve_routed"><span class="rtx-track"></span></span> Configure routed public IPv4 (Direct / AWS / Oracle / Azure)
+                                </label>
+                                <div id="pve_routed_box" class="rtx-box">
+                                  <div class="rtx-inner">
+                                    <div style="display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+                                        <div><label class="form-label">Cloud</label>
+                                            <select id="pve_routed_provider" class="form-control"><option value="direct">Direct public IPv4 (routed to the server)</option><option value="aws">AWS (Elastic IP)</option><option value="oracle">Oracle Cloud (Reserved IP)</option><option value="azure">Azure (Public IP)</option></select></div>
+                                        <div><label class="form-label">Public IPv4</label><input id="pve_routed_pub" class="form-control" placeholder="3.24.x.x"></div>
+                                        <div id="pve_routed_sec_wrap" class="rtx-fade" style="display:none"><label class="form-label">Secondary private IPv4 (on the Proxmox server NIC)</label><input id="pve_routed_sec" class="form-control" placeholder="172.31.x.x"></div>
+                                    </div>
+                                    <ol style="margin:.8rem 0 0 1.1rem;color:var(--text-muted);font-size:.85rem;line-height:1.6;">
+                                        <li><b>Direct:</b> only the public IPv4 is needed (it must already be routed to the Proxmox server). <b>AWS / Oracle / Azure:</b> in the cloud console add a <b>secondary private IPv4</b> to the NIC of the server that runs Proxmox.</li>
+                                        <li>Attach your public IP (Elastic / Reserved / Public IP) to that secondary private IP.</li>
+                                        <li>Type both IPs above and create the VPS. Keep the guest on the NAT bridge (vmbr0) with a private IP.</li>
+                                        <li>After creation open the VPS page &rarr; <b>Routed IPv4</b> card, copy the command and run it as root on the Proxmox host. It sets up inbound + outbound NAT and survives reboots.</li>
+                                        <li>Open the Security Group / NSG / Security List for the ports you use.</li>
+                                    </ol>
+                                  </div>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">VLAN Tag <small style="color:var(--text-muted);">(optional)</small></label>
+                                <input type="number" id="pve_vlan" class="form-control" min="1" max="4094" placeholder="none">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Root Password</label>
+                                <div style="display:flex;gap:.5rem;">
+                                    <input type="text" id="pve_password" class="form-control" placeholder="auto-generate" autocomplete="new-password">
+                                    <button type="button" class="btn btn-outline" onclick="genPvePassword()" title="Generate"><i class="fas fa-dice"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                        <label class="form-label checkbox-container" style="display:flex;align-items:center;gap:.6rem;cursor:pointer;">
+                            <input type="checkbox" id="pve_start" checked> <span>Start VPS after creation</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="card lxd-only" style="margin:1.5rem 0;border:1px solid rgba(0,0,0,.05);">
+                    <div class="card-header">
+                        <h4 style="margin:0;display:flex;align-items:center;gap:.5rem;">
+                            <i class="fas fa-microchip" style="color:#ea580c;"></i>
+                            Custom SeaBIOS / Hardware Profile
+                            <span class="badge-bios" style="margin-left:.25rem;">OPTIONAL</span>
+                        </h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group checkbox-container">
+                            <label class="form-label"
+                                   style="display:flex;align-items:center;gap:.6rem;cursor:pointer;user-select:none;">
+                                <input type="checkbox" id="custom_bios_enabled">
+                                <span style="font-weight:500;">Enable Custom SeaBIOS / Hardware Profile</span>
+                            </label>
+                            <small style="color:var(--text-muted);">
+                                Configure custom CPU model, machine type, and board name for the guest OS.
+                                Does not affect actual hardware allocation.
+                            </small>
+                        </div>
+
+                        <!-- Collapsible SeaBIOS settings -->
+                        <div id="bios-settings" class="animated-collapse" aria-hidden="true">
+                            <div class="collapse-inner">
+                                <div style="padding:.75rem 0 .5rem;">
+
+                                    <!-- What is BIOS config -->
+                                    <div class="info-box orange">
+                                        <div style="display:flex;gap:.6rem;align-items:start;">
+                                            <i class="fas fa-exclamation-triangle" style="color:#ea580c;margin-top:.15rem;"></i>
+                                            <div>
+                                                <strong style="color:#c2410c;">What is Hardware Profile Configuration?</strong><br>
+                                                <span style="font-size:.88rem;line-height:1.5;">
+                                                    These settings configure BIOS/hardware profile strings for the guest OS
+                                                    via LXC config keys (<code>raw.lxc</code>) or QEMU args.
+                                                    The guest will report the specified CPU model, board name,
+                                                    and machine type. Actual CPU/RAM allocation remains unchanged.
+                                                    Useful for branding, OEM-style deployments,
+                                                    or standardizing hardware info across tenants.
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- LXC limitation note — shown dynamically by JS -->
+                                    <div id="bios-lxc-limit-note" class="info-box amber" style="display:none;margin-top:.75rem;">
+                                        <div style="display:flex;gap:.6rem;align-items:start;">
+                                            <i class="fas fa-exclamation-triangle" style="color:#f59e0b;margin-top:.15rem;"></i>
+                                            <div style="font-size:.88rem;line-height:1.5;">
+                                                <strong style="color:#d97706;">LXC / KVM Shared Kernel — names only</strong><br>
+                                                On container-based VPS types you can set <strong>Board Name</strong>,
+                                                <strong>CPU Model</strong> (<code>/proc/cpuinfo</code>) and
+                                                <strong>Kernel Version</strong> (<code>uname -r</code>) as shown inside the guest.<br>
+                                                The real shared host kernel/CPU stay unchanged. Machine type and GPU
+                                                need a real <strong>KVM — Virtual Machine</strong>.
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-2" style="margin-top:1.25rem;">
+
+                                        <!-- CPU Model — hidden for LXC/KVM via JS -->
+                                        <div class="form-group" id="bios-cpu-group">
+                                            <label class="form-label">CPU Model
+                                                <small style="color:#10b981;font-weight:400;">(LXC · KVM shared · KVM VM)</small>
+                                            </label>
+                                            <select id="bios_cpu_model" class="form-control">
+                                                <option value="">— None (use host default) —</option>
+                                                <optgroup label="AMD">
+                                                    <option value="AMD EPYC 7742">AMD EPYC 7742 (64-Core)</option>
+                                                    <option value="AMD EPYC 7502">AMD EPYC 7502 (32-Core)</option>
+                                                    <option value="AMD Ryzen 9 7950X">AMD Ryzen 9 7950X</option>
+                                                    <option value="AMD Ryzen 9 5950X">AMD Ryzen 9 5950X</option>
+                                                    <option value="AMD Ryzen 9 3950X">AMD Ryzen 9 3950X</option>
+                                                    <option value="AMD Ryzen 7 5800X">AMD Ryzen 7 5800X</option>
+                                                    <option value="AMD Ryzen 5 5600X">AMD Ryzen 5 5600X</option>
+                                                    <option value="custom_amd">✏️ Custom AMD string…</option>
+                                                </optgroup>
+                                                <optgroup label="Intel">
+                                                    <option value="Intel Xeon Platinum 8380">Intel Xeon Platinum 8380</option>
+                                                    <option value="Intel Xeon Gold 6338">Intel Xeon Gold 6338</option>
+                                                    <option value="Intel Core i9-13900K">Intel Core i9-13900K</option>
+                                                    <option value="Intel Core i9-12900K">Intel Core i9-12900K</option>
+                                                    <option value="Intel Core i7-13700K">Intel Core i7-13700K</option>
+                                                    <option value="Intel Core i5-13600K">Intel Core i5-13600K</option>
+                                                    <option value="custom_intel">✏️ Custom Intel string…</option>
+                                                </optgroup>
+                                            </select>
+                                            <input type="text" id="bios_cpu_model_custom"
+                                                   class="form-control" style="margin-top:.5rem;display:none;"
+                                                   placeholder="e.g. AMD Ryzen 9 PRO 6950H">
+                                        </div>
+
+                                        <!-- Machine Type — hidden for LXC/KVM via JS -->
+                                        <div class="form-group" id="bios-machine-group">
+                                            <label class="form-label">Machine Type (Chipset)
+                                                <small style="color:#8b5cf6;font-weight:400;">(KVM VM only)</small>
+                                            </label>
+                                            <select id="bios_machine_type" class="form-control">
+                                                <option value="">— None (host default) —</option>
+                                                <option value="q35" selected>Q35 — Modern PCIe chipset (recommended)</option>
+                                                <option value="i440fx">i440FX — Legacy PCI chipset</option>
+                                            </select>
+                                            <div style="margin-top:.5rem;">
+                                                <span class="bios-chip machine" data-val="q35">Q35</span>
+                                                <span class="bios-chip machine" data-val="i440fx">i440FX</span>
+                                            </div>
+                                            <small style="color:var(--text-muted);font-size:.8rem;">
+                                                Q35 is the modern standard; i440FX for maximum legacy compatibility.
+                                            </small>
+                                        </div>
+
+                                        <!-- KVM Acceleration — hidden for LXC/KVM via JS -->
+                                        <div class="form-group" id="bios-kvm-group">
+                                            <label class="form-label">KVM Acceleration
+                                                <small style="color:#8b5cf6;font-weight:400;">(KVM VM only)</small>
+                                            </label>
+                                            <select id="bios_kvm" class="form-control">
+                                                <option value="1">Enabled — hardware-accelerated virtualization</option>
+                                                <option value="0">Disabled — software emulation (TCG)</option>
+                                            </select>
+                                            <small style="color:var(--text-muted);font-size:.8rem;">
+                                                Keep enabled unless testing nested-VM edge cases.
+                                            </small>
+                                        </div>
+
+                                        <!-- Manufacturer — works for ALL types -->
+                                        <div class="form-group" id="bios-vendor-group">
+                                            <label class="form-label">Manufacturer / Vendor
+                                                <small style="color:#10b981;font-weight:400;">(optional, all types)</small>
+                                            </label>
+                                            <input type="text" id="bios_vendor" class="form-control"
+                                                   placeholder="e.g. CloudHost" maxlength="48">
+                                            <small style="color:var(--text-muted);">
+                                                Shown as the hardware vendor. Left empty, the first word of the
+                                                board name is used — so the name never appears twice.
+                                            </small>
+                                        </div>
+
+                                        <!-- Board Name — works for ALL types -->
+                                        <div class="form-group" id="bios-board-group">
+                                            <label class="form-label">Board Name / Manufacturer
+                                                <small style="color:#10b981;font-weight:400;">(all types)</small>
+                                            </label>
+                                            <input type="text" id="bios_board_name" class="form-control"
+                                                   placeholder="e.g. CloudHost Pro Server v2"
+                                                   maxlength="64">
+                                            <small style="color:var(--text-muted);">
+                                                Shown in <code>/sys/class/dmi/id/board_name</code> inside the guest.
+                                                Works on LXC, KVM shared, and KVM VM.
+                                            </small>
+                                        </div>
+
+                                        <!-- Kernel name — LXC / KVM shared only -->
+                                        <div class="form-group" id="bios-kernel-group">
+                                            <label class="form-label">Kernel Version
+                                                <small style="color:#10b981;font-weight:400;">(LXC · KVM shared)</small>
+                                            </label>
+                                            <input type="text" id="bios_kernel_version" class="form-control"
+                                                   placeholder="e.g. 6.8.0-45-generic" maxlength="48">
+                                            <small style="color:var(--text-muted);">
+                                                Shown by <code>uname -r</code> / <code>/proc/version</code> inside the guest.
+                                                Display name only: the host kernel is shared and is not replaced.
+                                            </small>
+                                        </div>
+
+                                        <!-- GPU name — KVM VM only -->
+                                        <div class="form-group" id="bios-gpu-group">
+                                            <label class="form-label">GPU Name
+                                                <small style="color:#8b5cf6;font-weight:400;">(KVM VM only)</small>
+                                            </label>
+                                            <input type="text" id="bios_gpu_name" class="form-control"
+                                                   list="bios_gpu_list"
+                                                   placeholder="e.g. NVIDIA GeForce RTX 4090" maxlength="64">
+                                            <datalist id="bios_gpu_list">
+                                                <option value="NVIDIA GeForce RTX 4090">
+                                                <option value="NVIDIA GeForce RTX 3090">
+                                                <option value="NVIDIA GeForce RTX 3080">
+                                                <option value="NVIDIA Tesla T4">
+                                                <option value="NVIDIA A100 80GB">
+                                                <option value="AMD Radeon RX 7900 XTX">
+                                                <option value="Intel Arc A770">
+                                            </datalist>
+                                            <small style="color:var(--text-muted);">
+                                                Type any GPU name. Shown by <code>lspci</code> inside the VM
+                                                (display name only, not a real GPU).
+                                            </small>
+                                        </div>
+
+                                        <!-- GPU Passthrough (Real) -->
+                                        <div class="form-group" id="bios-gpu-passthrough-group">
+                                            <label class="form-label" style="display:flex;align-items:center;gap:0.5rem;">
+                                                <i class="fas fa-microchip" style="color:#22c55e;"></i>
+                                                NVIDIA GPU Passthrough
+                                                <small style="color:#22c55e;font-weight:400;">(kvm / kvm_vm)</small>
+                                            </label>
+                                            <label style="display:flex;align-items:center;gap:0.75rem;cursor:pointer;padding:0.75rem 1rem;border:1px solid var(--border-color);border-radius:8px;background:rgba(34,197,94,0.04);">
+                                                <input type="checkbox" id="bios_gpu_enabled" style="accent-color:#22c55e;width:16px;height:16px;">
+                                                <div>
+                                                    <div style="font-weight:600;font-size:0.875rem;">Enable Real GPU Passthrough</div>
+                                                    <div style="font-size:0.75rem;color:var(--text-secondary);margin-top:0.1rem;">
+                                                        Host এর <code>/dev/nvidia*</code> devices container এ pass করে।
+                                                        Host এ NVIDIA driver এবং <code>nvidia-smi</code> কাজ করতে হবে।
+                                                    </div>
+                                                </div>
+                                            </label>
+                                        </div>
+
+                                    </div><!-- /grid -->
+
+                                    <!-- Live config preview -->
+                                    <div class="bios-preview-box" id="bios-preview-box">
+                                        <div style="color:var(--text-muted);margin-bottom:.6rem;font-size:.8rem;">
+                                            <i class="fas fa-terminal" style="color:#ea580c;"></i>
+                                            Live config preview — applied on VPS creation:
+                                        </div>
+                                        <span class="bios-comment"># No custom BIOS settings selected yet</span>
+                                    </div>
+
+                                    <!-- How applied per type -->
+                                    <div class="info-box green" style="margin-top:1rem;">
+                                        <strong style="color:#059669;">How these are applied per VPS type:</strong>
+                                        <ul style="margin:.5rem 0 0 1.2rem;padding:0;line-height:1.55;font-size:.88rem;">
+                                            <li>
+                                                <strong>LXC / KVM Shared</strong> —
+                                                Board name, CPU model and kernel version are shown as typed
+                                                (display only; the shared host kernel is not replaced).
+                                            </li>
+                                            <li>
+                                                <strong>KVM — Virtual Machine</strong> —
+                                                All fields work: CPU model, machine type, board name, GPU name
+                                                passed as QEMU args
+                                                (<code>-cpu EPYC-v4 -machine type=q35 -smbios ...</code>).
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div><!-- /bios-settings -->
+                    </div>
+                </div><!-- /SeaBIOS card -->
+
+
+                <!-- ── KVM shared settings ──────────────────────── -->
+                <div id="kvm-settings" class="animated-collapse lxd-only" aria-hidden="true">
+                    <div class="collapse-inner">
+                        <div class="card" style="margin:1.25rem 0;border:2px solid rgba(16,185,129,.2);background:rgba(16,185,129,.02);">
+                            <div class="card-header" style="background:rgba(16,185,129,.06);">
+                                <h4 style="margin:0;display:flex;align-items:center;gap:.5rem;">
+                                    <i class="fas fa-microchip" style="color:#10b981;"></i>
+                                    KVM — Shared Kernel Settings
+                                    <span class="badge-kvm">HARDWARE ISOLATION</span>
+                                </h4>
+                            </div>
+                            <div class="card-body">
+                                <div class="info-box amber">
+                                    <div style="display:flex;gap:.6rem;align-items:start;">
+                                        <i class="fas fa-exclamation-triangle" style="color:#f59e0b;margin-top:.15rem;"></i>
+                                        <div>
+                                            <strong style="color:#d97706;">How KVM (Shared Kernel) works on this panel</strong><br>
+                                            <span style="font-size:.88rem;line-height:1.5;">
+                                                These VMs are provisioned as <strong>privileged LXC containers</strong> with
+                                                <code>/dev/kvm</code> pass-through. This gives full hardware-accelerated
+                                                nested virtualization, but the container runs as <strong>root-equivalent</strong>
+                                                on the host node and still shares the host kernel underneath.<br><br>
+                                                Use only for trusted users.
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div style="margin-top:1rem;background:rgba(0,0,0,.03);border-radius:6px;
+                                            padding:1rem;font-family:'Courier New',monospace;font-size:.83rem;">
+                                    <div style="color:var(--text-muted);margin-bottom:.5rem;">
+                                        <i class="fas fa-terminal" style="color:#f59e0b;"></i>
+                                        Auto-applied LXC configuration:
+                                    </div>
+                                    <code style="color:#10b981;display:block;margin:.25rem 0;">lxc config set &lt;ct&gt; security.privileged true</code>
+                                    <code style="color:#10b981;display:block;margin:.25rem 0;">lxc config set &lt;ct&gt; security.nesting true</code>
+                                    <code style="color:#10b981;display:block;margin:.25rem 0;">lxc config device add &lt;ct&gt; kvm unix-char path=/dev/kvm</code>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── KVM VM settings ──────────────────────────── -->
+                <div id="kvm-vm-settings" class="animated-collapse lxd-only" aria-hidden="true">
+                    <div class="collapse-inner">
+                        <div class="card" style="margin:1.25rem 0;border:2px solid rgba(139,92,246,.2);background:rgba(139,92,246,.02);">
+                            <div class="card-header" style="background:rgba(139,92,246,.06);">
+                                <h4 style="margin:0;display:flex;align-items:center;gap:.5rem;">
+                                    <i class="fas fa-server" style="color:#8b5cf6;"></i>
+                                    KVM — Virtual Machine Settings
+                                    <span class="badge-kvm-real">REAL VM (NOT A CONTAINER)</span>
+                                </h4>
+                            </div>
+                            <div class="card-body">
+                                <div class="info-box purple">
+                                    <div style="display:flex;gap:.6rem;align-items:start;">
+                                        <i class="fas fa-info-circle" style="color:#8b5cf6;margin-top:.15rem;"></i>
+                                        <div>
+                                            <strong style="color:#7c3aed;">How KVM — Virtual Machine works on this panel</strong><br>
+                                            <span style="font-size:.88rem;line-height:1.5;">
+                                                Provisions an actual <strong>QEMU/KVM virtual machine</strong>
+                                                (<code>lxc launch --vm</code>). Its own kernel, fully isolated from
+                                                the host. CPU model, machine type, and board name can all be spoofed
+                                                via QEMU args.
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div style="margin-top:1rem;background:rgba(0,0,0,.03);border-radius:6px;
+                                            padding:1rem;font-family:'Courier New',monospace;font-size:.83rem;">
+                                    <div style="color:var(--text-muted);margin-bottom:.5rem;">
+                                        <i class="fas fa-terminal" style="color:#8b5cf6;"></i>
+                                        Provisioning command:
+                                    </div>
+                                    <code style="color:#8b5cf6;display:block;margin:.25rem 0;">lxc launch &lt;image&gt; &lt;name&gt; --vm -c limits.cpu=&lt;cpu&gt; -c limits.memory=&lt;ram&gt;GB</code>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── LXC info ─────────────────────────────────── -->
+                <div id="lxc-info" class="animated-collapse show lxd-only" aria-hidden="false">
+                    <div class="collapse-inner">
+                        <div class="info-box blue" style="margin:1rem 0;">
+                            <div style="display:flex;gap:.6rem;align-items:start;">
+                                <i class="fas fa-info-circle" style="color:#3b82f6;margin-top:.15rem;"></i>
+                                <div>
+                                    <strong style="color:#3b82f6;">LXC Container</strong><br>
+                                    <span style="font-size:.88rem;line-height:1.5;">
+                                        Runs as an unprivileged container sharing the host kernel.
+                                        Very low overhead, instant boot. Suitable for most workloads.
+                                        <strong>Cannot run nested VMs or Docker without extra config.</strong>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── Bandwidth ────────────────────────────────── -->
+                <div class="card" style="margin:1.5rem 0;border:1px solid rgba(0,0,0,.05);">
+                    <div class="card-header">
+                        <h4 style="margin:0;display:flex;align-items:center;gap:.5rem;">
+                            <i class="fas fa-database" style="color:#6366f1;"></i>
+                            Bandwidth Quota
+                        </h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label class="form-label">Bandwidth Quota (GB)</label>
+                            <input type="number" id="bandwidth_quota_gb" class="form-control"
+                                   value="0" min="0" max="10000" placeholder="0 = Unlimited">
+                            <small style="color:var(--text-muted);">Total bandwidth limit in GB (0 = unlimited)</small>
+                        </div>
+                        <div class="info-box blue" style="margin-top:.75rem;">
+                            <ul style="margin:0;padding-left:1.4rem;line-height:1.55;font-size:.88rem;">
+                                <li>Tracks upload + download combined from the container's network interface.</li>
+                                <li>VPS will be suspended automatically when quota is exceeded.</li>
+                                <li>Set to <strong>0</strong> for unlimited (not recommended for production).</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── IP Address ───────────────────────────────── -->
+                <div class="card" style="margin:1.5rem 0;border:1px solid rgba(0,0,0,.05);">
+                    <div class="card-header">
+                        <h4 style="margin:0;display:flex;align-items:center;gap:.5rem;">
+                            <i class="fas fa-globe" style="color:#10b981;"></i>
+                            IP Address Configuration
+                        </h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="grid grid-2">
+                            <div class="form-group lxd-only">
+                                <label class="form-label" style="display:flex;align-items:center;gap:.6rem;cursor:pointer;">
+                                    <span style="position:relative;display:inline-block;width:42px;height:24px;">
+                                        <input type="checkbox" id="ip_enable" style="opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer;z-index:2;">
+                                        <span id="ipSwitch" style="position:absolute;inset:0;border-radius:999px;background:var(--border-color);transition:.2s;"></span>
+                                        <span id="ipKnob" style="position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;"></span>
+                                    </span>
+                                    Configure public IPv4 <small id="ipState" style="color:var(--text-muted);font-weight:400;">(OFF: installs without a public IPv4, no eth1)</small>
+                                </label>
+                                <div id="ipBox" style="display:none">
+                                <div class="ip-tabs" role="tablist">
+                                    <button type="button" class="ip-tab active" data-iptype="direct" role="tab"><i class="fas fa-network-wired"></i> Direct Public IPv4</button>
+                                    <button type="button" class="ip-tab" data-iptype="aws" role="tab"><i class="fab fa-aws"></i> AWS Public IPv4</button>
+                                    <button type="button" class="ip-tab" data-iptype="oracle" role="tab"><i class="fas fa-cloud"></i> Oracle Cloud IPv4</button>
+                                    <button type="button" class="ip-tab" data-iptype="azure" role="tab"><i class="fab fa-microsoft"></i> Azure Public IPv4</button>
+                                </div>
+                                <input type="hidden" id="ip_type" value="direct">
+                                <input type="text" id="ip_address" class="form-control" style="margin-top:.6rem"
+                                       placeholder="Public IPv4, e.g. 162.141.0.29"
+                                       pattern="^(\d{1,3}\.){3}\d{1,3}$">
+                                <input type="text" id="aws_private_ip" class="form-control" style="margin-top:.6rem;display:none"
+                                       placeholder="Private IPv4 on the AWS instance, e.g. 172.31.5.20"
+                                       pattern="^(\d{1,3}\.){3}\d{1,3}$">
+                                <small id="ipHint" style="color:var(--text-muted);">
+                                    Direct: the IP is routed straight to the VPS during installation.
+                                </small>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">IP Alias (Display Name)</label>
+                                <input type="text" id="ip_alias" class="form-control"
+                                       placeholder="e.g. vps1.example.com">
+                                <small style="color:var(--text-muted);">Optional friendly label for this IP.</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── Auto-Expiration ──────────────────────────── -->
+                <div class="card" style="margin:1.5rem 0;border:1px solid rgba(0,0,0,.05);">
+                    <div class="card-header">
+                        <h4 style="margin:0;display:flex;align-items:center;gap:.5rem;">
+                            <i class="fas fa-clock" style="color:#f59e0b;"></i>
+                            Auto-Expiration Settings
+                        </h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group checkbox-container">
+                            <label class="form-label"
+                                   style="display:flex;align-items:center;gap:.6rem;cursor:pointer;user-select:none;">
+                                <input type="checkbox" id="auto_suspend_enabled">
+                                <span style="font-weight:500;">Enable Auto-Suspend on Expiration</span>
+                            </label>
+                            <small style="color:var(--text-muted);">
+                                VPS will be automatically suspended after the specified number of days.
+                            </small>
+                        </div>
+                        <div id="expiration-settings" class="animated-collapse" aria-hidden="true">
+                            <div class="collapse-inner">
+                                <div style="padding:.5rem 0 1rem;">
+                                    <div class="grid grid-2" style="margin-bottom:1rem;">
+                                        <div class="form-group">
+                                            <label class="form-label">Expiration Days</label>
+                                            <input type="number" id="expiration_days" class="form-control"
+                                                   value="30" min="1" max="365">
+                                        </div>
+                                        <div class="form-group">
+                                            <label class="form-label">Expiration Date (Preview)</label>
+                                            <input type="text" id="expiration_preview" class="form-control" readonly
+                                                   style="background:var(--bg-tertiary);font-weight:500;color:var(--accent-primary);">
+                                        </div>
+                                    </div>
+                                    <div class="info-box amber">
+                                        <div style="display:flex;gap:.6rem;align-items:start;">
+                                            <i class="fas fa-info-circle" style="color:#f59e0b;margin-top:.15rem;"></i>
+                                            <ul style="margin:0;padding-left:1.2rem;font-size:.88rem;line-height:1.5;">
+                                                <li>VPS is automatically suspended when the expiration date is reached.</li>
+                                                <li>User receives a warning notification 3 days before expiration.</li>
+                                                <li>Admin can renew at any time to extend the expiration.</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── Resource Summary ─────────────────────────── -->
+                <div class="card" style="margin:1.5rem 0;
+                     background:linear-gradient(135deg,rgba(59,130,246,.03),rgba(99,102,241,.03));
+                     border:1px solid rgba(59,130,246,.1);">
+                    <div class="card-header" style="background:transparent;">
+                        <h4 style="margin:0;font-size:.9rem;text-transform:uppercase;
+                                   letter-spacing:.5px;color:var(--text-muted);">
+                            Resource Summary
+                        </h4>
+                    </div>
+                    <div class="card-body" style="padding-top:.5rem;">
+                        <div style="display:flex;gap:2rem;flex-wrap:wrap;">
+                            <div class="summary-item">
+                                <span style="color:var(--text-muted);font-size:.85rem;">Type</span><br>
+                                <span id="summary-virt" style="font-weight:600;color:var(--accent-primary,#3b82f6);">LXC Container</span>
+                            </div>
+                            <div class="summary-item">
+                                <span style="color:var(--text-muted);font-size:.85rem;">CPU</span><br>
+                                <span id="summary-cpu" style="font-weight:600;">2 cores</span>
+                            </div>
+                            <div class="summary-item">
+                                <span style="color:var(--text-muted);font-size:.85rem;">RAM</span><br>
+                                <span id="summary-ram" style="font-weight:600;">2 GB</span>
+                            </div>
+                            <div class="summary-item">
+                                <span style="color:var(--text-muted);font-size:.85rem;">Disk</span><br>
+                                <span id="summary-disk" style="font-weight:600;">20 GB</span>
+                            </div>
+                            <div class="summary-item" id="summary-bios-wrap" style="display:none;">
+                                <span style="color:var(--text-muted);font-size:.85rem;">BIOS Profile</span><br>
+                                <span id="summary-bios" style="font-weight:600;color:#ea580c;">—</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── Submit ────────────────────────────────────── -->
+                <div style="display:flex;gap:1rem;justify-content:flex-end;margin-top:2rem;">
+                    <a href="{{ url_for('admin_vps') }}" class="btn btn-outline">Cancel</a>
+                    <button type="submit" id="submitBtn" class="btn btn-primary">
+                        <i class="fas fa-plus"></i>
+                        <span id="btnText">Create VPS</span>
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+{% block extra_js %}
+<script>
+/* ─── Helpers ─────────────────────────────────────────────── */
+function showToastSafe(msg, type = 'info') {
+    if (typeof showToast === 'function') showToast(msg, type);
+    else alert(`[${type.toUpperCase()}] ${msg}`);
+}
+function showLoadingSafe() { if (typeof showLoading === 'function') showLoading(); }
+function hideLoadingSafe() { if (typeof hideLoading === 'function') hideLoading(); }
+
+function animateValue(id, text) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.style.opacity = '0';
+    el.style.transform = 'scale(.95)';
+    el.style.transition = 'opacity .15s, transform .15s';
+    setTimeout(() => {
+        el.textContent = text;
+        el.style.opacity = '1';
+        el.style.transform = 'scale(1)';
+    }, 160);
+}
+
+function collapse(id, show) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (show) { el.classList.add('show');    el.setAttribute('aria-hidden', 'false'); }
+    else       { el.classList.remove('show'); el.setAttribute('aria-hidden', 'true');  }
+}
+
+function escHtml(str) {
+    return String(str)
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ─── Resource summary live update ───────────────────────── */
+document.getElementById('cpu').addEventListener('input',  e => animateValue('summary-cpu',  e.target.value + ' cores'));
+document.getElementById('ram').addEventListener('input',  e => animateValue('summary-ram',  e.target.value + ' GB'));
+document.getElementById('disk').addEventListener('input', e => animateValue('summary-disk', e.target.value + ' GB'));
+
+/* ═══════════════════════════════════════════════════════════
+   ── BIOS field visibility per virt type ────────────────────
+   LXC / KVM-shared → board_name only (CPU spoof impossible)
+   KVM VM           → সব field কাজ করে
+   ═══════════════════════════════════════════════════════════ */
+function updateBiosFieldVisibility(virtType) {
+    const isVM = virtType === 'kvm_vm';
+
+    const cpuGroup     = document.getElementById('bios-cpu-group');
+    const machineGroup = document.getElementById('bios-machine-group');
+    const kvmGroup     = document.getElementById('bios-kvm-group');
+    const limitNote    = document.getElementById('bios-lxc-limit-note');
+    const kernelGroup  = document.getElementById('bios-kernel-group');
+    const gpuGroup     = document.getElementById('bios-gpu-group');
+
+    cpuGroup.style.display = '';                       /* CPU name: every type */
+    if (isVM) {
+        machineGroup.style.display = '';
+        kvmGroup.style.display     = '';
+        gpuGroup.style.display     = '';
+        kernelGroup.style.display  = 'none';
+        limitNote.style.display    = 'none';
+        document.getElementById('bios_kernel_version').value = '';
+    } else {
+        /* LXC / KVM-shared: no chipset / accel / GPU */
+        machineGroup.style.display = 'none';
+        kvmGroup.style.display     = 'none';
+        gpuGroup.style.display     = 'none';
+        kernelGroup.style.display  = '';
+        limitNote.style.display    = '';
+
+        document.getElementById('bios_gpu_name').value                  = '';
+        document.getElementById('bios_machine_type').value              = '';
+        document.querySelectorAll('.bios-chip.machine').forEach(c => c.classList.remove('active'));
+    }
+
+    updateBiosPreview();
+}
+
+/* ─── Virtualization type toggle ─────────────────────────── */
+document.getElementById('virt_type').addEventListener('change', function () {
+    const value = this.value;
+    const helpDiv = document.getElementById('virt-help');
+
+    helpDiv.style.opacity = '0';
+    setTimeout(() => {
+        if (value === 'kvm') {
+            helpDiv.innerHTML = `
+                <span class="badge-kvm"><i class="fas fa-server"></i> KVM — Shared Kernel</span>
+                <span style="color:var(--text-muted);font-size:.85rem;margin-left:.4rem;">
+                    Privileged LXC container with /dev/kvm passthrough. Full OS isolation, but shares the host kernel.
+                </span>`;
+            animateValue('summary-virt', 'KVM — Shared Kernel');
+        } else if (value === 'kvm_vm') {
+            helpDiv.innerHTML = `
+                <span class="badge-kvm-real"><i class="fas fa-server"></i> KVM — Virtual Machine</span>
+                <span style="color:var(--text-muted);font-size:.85rem;margin-left:.4rem;">
+                    Real QEMU/KVM virtual machine (lxc launch --vm). Its own kernel, fully isolated from the host.
+                </span>`;
+            animateValue('summary-virt', 'KVM — Virtual Machine');
+        } else {
+            helpDiv.innerHTML = `
+                <span class="badge-lxc"><i class="fas fa-box"></i> LXC Container</span>
+                <span style="color:var(--text-muted);font-size:.85rem;margin-left:.4rem;">
+                    Shared host kernel. Lightweight, fast boot, lower overhead.
+                </span>`;
+            animateValue('summary-virt', 'LXC Container');
+        }
+        helpDiv.style.opacity = '1';
+        updateBiosPreview();
+    }, 220);
+
+    collapse('kvm-settings',    value === 'kvm');
+    collapse('kvm-vm-settings', value === 'kvm_vm');
+    collapse('lxc-info',        value === 'lxc');
+
+    /* BIOS fields visibility update */
+    updateBiosFieldVisibility(value);
+});
+
+/* ─── Auto-expiration toggle ─────────────────────────────── */
+document.getElementById('auto_suspend_enabled').addEventListener('change', function () {
+    collapse('expiration-settings', this.checked);
+    if (this.checked) updateExpirationPreview();
+});
+
+function updateExpirationPreview() {
+    const days = parseInt(document.getElementById('expiration_days').value) || 30;
+    const d = new Date(Date.now() + days * 86400000);
+    document.getElementById('expiration_preview').value =
+        d.toLocaleString('en-US', {year:'numeric',month:'short',day:'numeric',
+                                    hour:'2-digit',minute:'2-digit'})
+        + ` (${days} days from now)`;
+}
+document.getElementById('expiration_days').addEventListener('input', updateExpirationPreview);
+
+/* ─── Node health check ──────────────────────────────────── */
+document.getElementById('node_id').addEventListener('change', function () {
+    const healthEl = document.getElementById('node-health-status');
+    if (!this.value) { healthEl.style.display = 'none'; return; }
+    checkNodeHealth(this.value);
+});
+
+async function checkNodeHealth(nodeId) {
+    const healthEl = document.getElementById('node-health-status');
+    healthEl.style.display = 'block';
+    healthEl.innerHTML = `<span style="color:var(--text-muted);font-size:.85rem;">
+        <i class="fas fa-spinner fa-spin"></i> Checking node health…</span>`;
+    try {
+        const res  = await fetch('/api/nodes/health');
+        const data = await res.json();
+        if (!data.success) { healthEl.style.display = 'none'; return; }
+        const node = data.nodes.find(n => n.id == nodeId);
+        if (!node)          { healthEl.style.display = 'none'; return; }
+        if (!node.is_available) {
+            healthEl.innerHTML = `
+                <div class="info-box red" style="animation:pulse-subtle 2s infinite;">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <strong>Node Unavailable:</strong> ${node.message}
+                    ${node.retry_in_seconds > 0 ? ` — Retry in ${node.retry_in_seconds}s` : ''}
+                </div>`;
+        } else if (node.health_status === 'degraded') {
+            healthEl.innerHTML = `
+                <div class="info-box amber">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <strong>Node Degraded:</strong> ${node.message}
+                </div>`;
+        } else {
+            healthEl.innerHTML = `
+                <div class="info-box green">
+                    <i class="fas fa-check-circle" style="color:#10b981;"></i>
+                    <strong style="color:#059669;">Node Healthy</strong> — Ready for VPS creation.
+                </div>`;
+        }
+    } catch (err) {
+        console.error('Node health check failed:', err);
+        healthEl.style.display = 'none';
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ── SeaBIOS / BIOS Profile Logic ───────────────────────────
+   ═══════════════════════════════════════════════════════════ */
+
+/* Toggle BIOS section */
+document.getElementById('custom_bios_enabled').addEventListener('change', function () {
+    collapse('bios-settings', this.checked);
+    document.getElementById('summary-bios-wrap').style.display = this.checked ? 'block' : 'none';
+    if (this.checked) {
+        updateBiosFieldVisibility(document.getElementById('virt_type').value);
+    }
+});
+
+/* Machine type chip buttons */
+document.querySelectorAll('.bios-chip.machine').forEach(chip => {
+    chip.addEventListener('click', function () {
+        const val = this.dataset.val;
+        document.getElementById('bios_machine_type').value = val;
+        document.querySelectorAll('.bios-chip.machine').forEach(c => c.classList.remove('active'));
+        this.classList.add('active');
+        updateBiosPreview();
+    });
+});
+
+document.getElementById('bios_machine_type').addEventListener('change', function () {
+    document.querySelectorAll('.bios-chip.machine').forEach(c => {
+        c.classList.toggle('active', c.dataset.val === this.value);
+    });
+    updateBiosPreview();
+});
+
+/* CPU model select → show/hide custom input */
+document.getElementById('bios_cpu_model').addEventListener('change', function () {
+    const isCustom = this.value === 'custom_amd' || this.value === 'custom_intel';
+    const customInput = document.getElementById('bios_cpu_model_custom');
+    customInput.style.display = isCustom ? 'block' : 'none';
+    if (isCustom) customInput.focus();
+    updateBiosPreview();
+});
+document.getElementById('bios_cpu_model_custom').addEventListener('input', updateBiosPreview);
+document.getElementById('bios_kvm').addEventListener('change', updateBiosPreview);
+document.getElementById('bios_board_name').addEventListener('input', updateBiosPreview);
+document.getElementById('bios_vendor').addEventListener('input', updateBiosPreview);
+document.getElementById('bios_kernel_version').addEventListener('input', updateBiosPreview);
+document.getElementById('bios_gpu_name').addEventListener('input', updateBiosPreview);
+
+/* ── Live config preview ─────────────────────────────────── */
+function updateBiosPreview() {
+    const previewBox = document.getElementById('bios-preview-box');
+    if (!previewBox) return;
+
+    const enabled     = document.getElementById('custom_bios_enabled').checked;
+    const virtType    = document.getElementById('virt_type').value;
+    const machineType = document.getElementById('bios_machine_type').value;
+    const kvmEnabled  = document.getElementById('bios_kvm').value;
+    const boardName   = document.getElementById('bios_board_name').value.trim();
+
+    const cpuSel    = document.getElementById('bios_cpu_model').value;
+    const cpuCustom = document.getElementById('bios_cpu_model_custom').value.trim();
+    const cpuModel  = (cpuSel === 'custom_amd' || cpuSel === 'custom_intel') ? cpuCustom : cpuSel;
+
+    /* Resource summary label */
+    const summaryBios = document.getElementById('summary-bios');
+    if (summaryBios) {
+        const parts = [];
+        if (virtType === 'kvm_vm' && machineType) parts.push(machineType.toUpperCase());
+        if (cpuModel)                              parts.push(cpuModel.split(' ').slice(0,3).join(' '));
+        if (boardName)                             parts.push('Board: ' + boardName.slice(0,20));
+        summaryBios.textContent = parts.length ? parts.join(' · ') : 'Enabled';
+    }
+
+    const header = `<div style="color:var(--text-muted);margin-bottom:.6rem;font-size:.8rem;">
+        <i class="fas fa-terminal" style="color:#ea580c;"></i>
+        Live config preview — applied on VPS creation:
+    </div>`;
+
+    if (!enabled) {
+        previewBox.innerHTML = header +
+            `<span class="bios-comment"># Custom BIOS disabled — no extra config applied</span>`;
+        return;
+    }
+
+    const isVM  = virtType === 'kvm_vm';
+    const lines = [];
+
+    const vendorIn = (document.getElementById('bios_vendor').value || '').trim();
+    let vVendor = vendorIn, vProduct = boardName;
+    if (!vVendor && boardName) { const w = boardName.split(/\s+/); vVendor = w[0]; vProduct = w.slice(1).join(' ') || 'Virtual Server'; }
+    else if (vVendor && boardName.toLowerCase().startsWith(vVendor.toLowerCase() + ' ')) { vProduct = boardName.slice(vVendor.length).trim(); }
+
+    if (isVM) {
+        const accel = kvmEnabled === '1' ? 'kvm' : 'tcg';
+        lines.push(`<span class="bios-comment"># KVM Virtual Machine — applied BEFORE first boot</span>`);
+        lines.push(`<span class="bios-line">machine : ${machineType === 'i440fx' ? 'i440FX (pc)' : 'Q35'} · accelerator : ${accel.toUpperCase()}</span>`);
+        if (kvmEnabled === '0') {
+            lines.push(`<span class="bios-comment"># ⚠ KVM acceleration off — software emulation (TCG), much slower</span>`);
+        }
+        const gpuN = (document.getElementById('bios_gpu_name').value || '').trim();
+        if (gpuN) lines.push(`<span class="bios-line">gpu     : ${escHtml(gpuN)}</span>`);
+        if (cpuModel) {
+            lines.push(`<span class="bios-line">cpu     : ${escHtml(cpuModel)}</span>`);
+            lines.push(`<span class="bios-comment"># Matched to the closest QEMU model (EPYC-Rome/Milan/Genoa, Skylake…); the guest shows your name in /proc/cpuinfo</span>`);
+        }
+        if (boardName || vendorIn) {
+            lines.push(`<span class="bios-line">vendor  : ${escHtml(vVendor)}</span>`);
+            lines.push(`<span class="bios-line">product : ${escHtml(vProduct)}</span>`);
+            lines.push(`<span class="bios-line">board   : ${escHtml(boardName || vVendor)}</span>`);
+        }
+        lines.push(`<span class="bios-comment"># If a choice cannot start on this host, the panel steps down automatically so the VM still boots</span>`);
+    } else {
+        lines.push(`<span class="bios-comment"># LXC / KVM Shared — names shown inside the container</span>`);
+        if (cpuModel) lines.push(`<span class="bios-line">cpu     : ${escHtml(cpuModel)}</span>`);
+        const kv = (document.getElementById('bios_kernel_version').value || '').trim();
+        if (kv) lines.push(`<span class="bios-line">kernel  : ${escHtml(kv)}</span>`);
+        if (boardName || vendorIn) {
+            lines.push(`<span class="bios-line">vendor  : ${escHtml(vVendor)}</span>`);
+            lines.push(`<span class="bios-line">product : ${escHtml(vProduct)}</span>`);
+            lines.push(`<span class="bios-line">board   : ${escHtml(boardName || vVendor)}</span>`);
+        } else {
+            lines.push(`<span class="bios-comment"># Board name is optional</span>`);
+        }
+        lines.push(`<span class="bios-comment"># Display names only — the host kernel/CPU are shared. Use "KVM — Virtual Machine" for a real chipset.</span>`);
+        if (virtType === 'kvm') {
+            lines.push(`<span class="bios-line">lxc config device add &lt;ct&gt; kvm unix-char path=/dev/kvm</span>`);
+        }
+    }
+
+    if (!lines.length) {
+        lines.push(`<span class="bios-comment"># No BIOS fields configured yet</span>`);
+    }
+
+    previewBox.innerHTML = header + lines.join('\n');
+}
+
+/* ═══ OS logos ═══════════════════════════════════════════════ */
+const OS_ICON_MAP = {{ (os_icon_map or {})|tojson }};
+const OS_META = [
+    // [match, icon class, brand colour, letters fallback]
+    ['ubuntu',   'fab fa-ubuntu',  '#E95420'], ['debian',  'fab fa-debian',  '#A81D33'],
+    ['centos',   'fab fa-centos',  '#932279'], ['fedora',  'fab fa-fedora',  '#51A2DA'],
+    ['redhat',   'fab fa-redhat',  '#CC0000'], ['rhel',    'fab fa-redhat',  '#CC0000'],
+    ['suse',     'fab fa-suse',    '#73BA25'], ['freebsd', 'fab fa-freebsd', '#AB2B28'],
+    ['windows',  'fab fa-windows', '#0078D4'], ['alpine',  'fas fa-mountain','#0D597F'],
+    ['rocky',    null, '#10B981', 'RL'], ['alma',   null, '#0F4266', 'AL'],
+    ['arch',     null, '#1793D1', 'A'],  ['gentoo', null, '#54487A', 'G'],
+    ['devuan',   null, '#4E4E8C', 'D'],  ['kali',   null, '#367BF0', 'K'],
+    ['oracle',   null, '#C74634', 'OL'], ['amazon', null, '#FF9900', 'AL'],
+    ['opensuse', 'fab fa-suse', '#73BA25'], ['mint', null, '#87CF3E', 'LM'],
+];
+function osMeta(name) {
+    const n = String(name || '').toLowerCase();
+    for (const m of OS_META) if (n.includes(m[0])) return {key: m[0], icon: m[1], color: m[2], letters: m[3]};
+    return {key: 'linux', icon: 'fab fa-linux', color: '#475569'};
+}
+function uploadedIcon(key, exactValue) {
+    if (exactValue && OS_ICON_MAP[exactValue]) return OS_ICON_MAP[exactValue];
+    for (const [k, v] of Object.entries(OS_ICON_MAP)) if (k.toLowerCase().includes(key)) return v;
+    return '';
+}
+function renderOsLogo(el, name, uploaded) {
+    const m = osMeta(name);
+    const img = uploaded || uploadedIcon(m.key);
+    el.style.background = m.color;
+    if (img) {
+        el.innerHTML = '';
+        const i = new Image(); i.alt = ''; i.loading = 'lazy'; i.src = img;
+        i.onerror = () => { el.innerHTML = m.icon ? `<i class="${m.icon}"></i>` : (m.letters || 'OS'); };  // broken file -> icon
+        el.appendChild(i);
+    } else {
+        el.innerHTML = m.icon ? `<i class="${m.icon}"></i>` : `<span style="font-size:${(m.letters||'').length > 1 ? '1.05rem' : '1.4rem'}">${m.letters || 'OS'}</span>`;
+    }
+}
+document.querySelectorAll('#osGrid .os-card').forEach(card => {
+    renderOsLogo(card.querySelector('.os-logo'), card.dataset.os + ' ' + card.dataset.label, card.dataset.icon);
+    card.addEventListener('click', () => {
+        document.querySelectorAll('#osGrid .os-card').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        document.getElementById('os_version').value = card.dataset.value;
+    });
+});
+
+/* ═══ Proxmox ════════════════════════════════════════════════ */
+let pveKind = 'lxc', pveOpts = null, pveLoadedFor = null, pveTemplate = null, pveVmTemplate = null;
+const pEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function selectedNodeType() {
+    const o = document.getElementById('node_id').selectedOptions[0];
+    return o ? (o.dataset.type || 'lxd') : 'lxd';
+}
+function applyNodeType() {
+    const isPve = selectedNodeType() === 'proxmox';
+    document.body.classList.toggle('is-pve', isPve);
+    document.getElementById('pvePanel').style.display = isPve ? 'block' : 'none';
+    const VT = {lxc: 'LXC Container', kvm: 'KVM — Shared Kernel', kvm_vm: 'KVM — Virtual Machine'};
+    animateValue('summary-virt', isPve ? (pveKind === 'lxc' ? 'Proxmox LXC' : 'Proxmox KVM VM') : VT[document.getElementById('virt_type').value]);
+    if (isPve) loadPveOptions(false);
+}
+document.getElementById('node_id').addEventListener('change', applyNodeType);
+
+document.querySelectorAll('.pve-kind').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.pve-kind').forEach(x => x.classList.remove('active'));
+    b.classList.add('active'); pveKind = b.dataset.kind;
+    document.getElementById('pveLxcBox').style.display = pveKind === 'lxc' ? 'block' : 'none';
+    document.getElementById('pveQemuBox').style.display = pveKind === 'qemu' ? 'block' : 'none';
+    animateValue('summary-virt', pveKind === 'lxc' ? 'Proxmox LXC' : 'Proxmox KVM VM');
+}));
+
+async function loadPveOptions(force) {
+    const nodeId = document.getElementById('node_id').value;
+    if (!nodeId || (!force && pveLoadedFor === nodeId)) return;
+    const err = document.getElementById('pveError'); err.style.display = 'none';
+    document.getElementById('pveNodeBadge').textContent = 'loading…';
+    document.getElementById('pveTplGrid').innerHTML = '<div class="pve-empty"><i class="fas fa-spinner fa-spin"></i> Loading templates…</div>';
+    try {
+        const r = await fetch(`/admin/nodes/${nodeId}/proxmox/options`);
+        const t = await r.text(); let d; try { d = JSON.parse(t); } catch (e) { d = {success:false, error:`Server error (HTTP ${r.status})`}; }
+        if (!d.success) throw new Error(d.error || 'Failed to load Proxmox options');
+        pveOpts = d; pveLoadedFor = nodeId;
+        document.getElementById('pveNodeBadge').textContent = 'node: ' + d.pve_node;
+        const fill = (id, items, val, label) => {
+            document.getElementById(id).innerHTML = items.map(i => `<option value="${pEsc(i[val])}">${pEsc(label(i))}</option>`).join('');
+        };
+        fill('pve_storage', d.disk_storages.length ? d.disk_storages : [{storage: d.default_storage, avail_gb: '?', type: ''}], 'storage',
+             s => `${s.storage}${s.type ? ' (' + s.type + ')' : ''} — ${s.avail_gb} GB free`);
+        document.getElementById('pve_storage').value = d.default_storage;
+        window.PVE_BRIDGES = d.bridges;
+        setTimeout(function(){ window.autoGuestIp && window.autoGuestIp(false); }, 50);
+        fill('pve_bridge', d.bridges, 'iface', b => b.iface + (b.cidr ? ' — ' + b.cidr : ''));
+        document.getElementById('pve_bridge').value = d.default_bridge;
+        const br = d.bridges.find(b => b.iface === d.default_bridge);
+        if (br && br.gateway && !document.getElementById('pve_gateway').value) document.getElementById('pve_gateway').placeholder = br.gateway;
+        renderPveTemplates(); renderPveVmTemplates();
+    } catch (e) {
+        err.style.display = 'block'; err.innerHTML = `<i class="fas fa-triangle-exclamation"></i> ${pEsc(e.message)}`;
+        document.getElementById('pveNodeBadge').textContent = 'offline';
+        document.getElementById('pveTplGrid').innerHTML = '<div class="pve-empty">Could not load templates</div>';
+    }
+}
+function tplPretty(name) {
+    // ubuntu-22.04-standard_22.04-1_amd64.tar.zst -> Ubuntu 22.04
+    const base = name.replace(/\.(tar\.(gz|xz|zst)|tgz)$/, '');
+    const m = base.match(/^([a-z]+)-([\w.]+?)-/i) || base.match(/^([a-z]+)-([\w.]+)/i);
+    if (!m) return {title: base, sub: ''};
+    return {title: m[1].charAt(0).toUpperCase() + m[1].slice(1) + ' ' + m[2], sub: base.split('_').slice(1).join(' ').slice(0, 28)};
+}
+function renderPveTemplates() {
+    const grid = document.getElementById('pveTplGrid');
+    if (!pveOpts) return;
+    const q = document.getElementById('pveTplSearch').value.trim().toLowerCase();
+    const all = [...pveOpts.ct_templates, ...pveOpts.downloadable_templates].filter(t => !q || t.name.toLowerCase().includes(q));
+    if (!all.length) { grid.innerHTML = '<div class="pve-empty">No CT templates found. Download one in Proxmox: <b>local &rarr; CT Templates &rarr; Templates</b>.</div>'; return; }
+    if (!pveTemplate || !all.some(t => t.volid === pveTemplate)) pveTemplate = (pveOpts.ct_templates[0] || all[0]).volid;
+    grid.innerHTML = all.map(t => {
+        const p = tplPretty(t.name);
+        return `<button type="button" class="os-card ${t.volid === pveTemplate ? 'active' : ''}" data-volid="${pEsc(t.volid)}" data-name="${pEsc(t.name)}" title="${pEsc(t.name)}">
+            ${t.downloaded ? '' : '<span class="os-dl">Download</span>'}
+            <span class="os-logo"></span><span class="os-name">${pEsc(p.title)}</span><span class="os-ver">${pEsc(p.sub || (t.size_mb ? t.size_mb + ' MB' : ''))}</span>
+            <span class="os-tick"><i class="fas fa-check"></i></span></button>`;
+    }).join('');
+    grid.querySelectorAll('.os-card').forEach(c => {
+        renderOsLogo(c.querySelector('.os-logo'), c.dataset.name);
+        c.addEventListener('click', () => { grid.querySelectorAll('.os-card').forEach(x => x.classList.remove('active')); c.classList.add('active'); pveTemplate = c.dataset.volid; });
+    });
+}
+document.getElementById('pveTplSearch').addEventListener('input', renderPveTemplates);
+function renderPveVmTemplates() {
+    const grid = document.getElementById('pveVmGrid');
+    const vms = (pveOpts && pveOpts.vm_templates) || [];
+    const autos = [['auto:ubuntu-22.04','Ubuntu 22.04'],['auto:ubuntu-24.04','Ubuntu 24.04'],['auto:debian-12','Debian 12'],['auto:rocky-9','Rocky Linux 9'],['auto:alma-9','AlmaLinux 9']];
+    const items = autos.map(a => ({ vmid: a[0], name: a[1], ver: 'auto-download', auto: true }))
+        .concat(vms.map(v => ({ vmid: v.vmid, name: v.name, ver: '#' + v.vmid + ' · ' + v.disk_gb + ' GB' })));
+    if (!pveVmTemplate || !items.some(v => v.vmid === pveVmTemplate)) pveVmTemplate = items[0].vmid;
+    grid.innerHTML = items.map(v => `<button type="button" class="os-card ${v.vmid === pveVmTemplate ? 'active' : ''}" data-vmid="${v.vmid}" data-name="${pEsc(v.name)}">
+        <span class="os-logo"></span><span class="os-name">${pEsc(v.name)}</span><span class="os-ver">${pEsc(v.ver)}</span>
+        <span class="os-tick"><i class="fas fa-check"></i></span></button>`).join('');
+    grid.querySelectorAll('.os-card').forEach(c => {
+        renderOsLogo(c.querySelector('.os-logo'), c.dataset.name);
+        c.addEventListener('click', () => { grid.querySelectorAll('.os-card').forEach(x => x.classList.remove('active')); c.classList.add('active'); pveVmTemplate = /^\d+$/.test(c.dataset.vmid) ? parseInt(c.dataset.vmid) : c.dataset.vmid; });
+    });
+}
+function genPvePassword() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#%^*-_';
+    const a = new Uint32Array(18); crypto.getRandomValues(a);
+    document.getElementById('pve_password').value = Array.from(a, x => chars[x % chars.length]).join('');
+}
+
+/* ─── Public IPv4 type tabs ───────────────────────────── */
+document.querySelectorAll('.ip-tab').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.ip-tab').forEach(x => x.classList.toggle('active', x === b));
+    const aws = b.dataset.iptype !== 'direct';
+    document.getElementById('ip_type').value = b.dataset.iptype;
+    document.getElementById('aws_private_ip').style.display = aws ? '' : 'none';
+    const PROV = {aws:'AWS', oracle:'Oracle Cloud', azure:'Azure'}[b.dataset.iptype] || 'Cloud';
+    document.getElementById('ip_address').placeholder = aws ? (PROV + ' public IPv4, e.g. 3.110.20.5') : 'Public IPv4, e.g. 162.141.0.29';
+    document.getElementById('aws_private_ip').placeholder = 'Private IPv4 of the ' + PROV + ' instance, e.g. 10.0.0.25';
+    document.getElementById('ipHint').textContent = aws
+        ? (PROV + ': enter the public IP and the secondary private IPv4 it is attached to on the instance NIC. Forwarding is set up during installation.')
+        : 'Direct: the IP is routed straight to the VPS during installation.';
+}));
+
+/* ─── Page load init ─────────────────────────────────────── */
+(function init() {
+    /* Default chip highlight */
+    const defaultMachine = document.getElementById('bios_machine_type').value;
+    if (defaultMachine) {
+        const chip = document.querySelector(`.bios-chip.machine[data-val="${defaultMachine}"]`);
+        if (chip) chip.classList.add('active');
+    }
+    /* Apply field visibility for default virt type (LXC) */
+    updateBiosFieldVisibility(document.getElementById('virt_type').value);
+    /* Proxmox node preselected (?node=ID) */
+    if (document.getElementById('node_id').value) applyNodeType();
+})();
+
+/* ─── Public IPv4 on/off switch ───────────────────────── */
+document.getElementById('ip_enable').addEventListener('change', function () {
+    const on = this.checked;
+    document.getElementById('ipBox').style.display = on ? '' : 'none';
+    document.getElementById('ipSwitch').style.background = on ? 'var(--accent-primary)' : 'var(--border-color)';
+    document.getElementById('ipKnob').style.left = on ? '21px' : '3px';
+    document.getElementById('ipState').textContent = on ? '(ON: import Direct / AWS / Oracle / Azure IP)' : '(OFF: installs without a public IPv4, no eth1)';
+});
+
+/* ─── Form submission ────────────────────────────────────── */
+document.getElementById('createVPSForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+
+    const user_id      = document.getElementById('user_id').value;
+    const node_id      = document.getElementById('node_id').value;
+    const virt_type    = document.getElementById('virt_type').value;
+    const hostname     = document.getElementById('hostname').value.trim();
+    const os_version   = document.getElementById('os_version').value;
+    const cpu          = parseInt(document.getElementById('cpu').value);
+    const ram          = parseInt(document.getElementById('ram').value);
+    const disk         = parseInt(document.getElementById('disk').value);
+    const ipOn         = document.getElementById('ip_enable').checked;
+    const ip_address   = ipOn ? (document.getElementById('ip_address').value.trim() || null) : null;
+    const ip_alias     = document.getElementById('ip_alias').value.trim() || null;
+    const ip_type      = document.getElementById('ip_type').value;
+    const aws_private_ip = ipOn ? (document.getElementById('aws_private_ip').value.trim() || null) : null;
+    if (ip_type !== 'direct' && ip_address && !aws_private_ip) { showToastSafe('Enter the private IPv4 for the AWS public IP.', 'warning'); return; }
+    if (ip_type !== 'direct' && aws_private_ip && !ip_address) { showToastSafe('Enter the AWS public IPv4.', 'warning'); return; }
+    const bw_quota     = parseInt(document.getElementById('bandwidth_quota_gb').value) || 0;
+    const auto_suspend = document.getElementById('auto_suspend_enabled').checked;
+    const exp_days     = auto_suspend ? parseInt(document.getElementById('expiration_days').value) : 0;
+    const is_real_vm   = virt_type === 'kvm_vm';
+
+    /* BIOS fields */
+    const bios_enabled      = document.getElementById('custom_bios_enabled').checked;
+    const bios_board_name   = document.getElementById('bios_board_name').value.trim() || null;
+    const bios_vendor       = document.getElementById('bios_vendor').value.trim() || null;
+
+    const bios_kernel_version = (bios_enabled && virt_type !== 'kvm_vm')
+        ? (document.getElementById('bios_kernel_version').value.trim() || null) : null;
+    const bios_gpu_name = (bios_enabled && virt_type === 'kvm_vm')
+        ? (document.getElementById('bios_gpu_name').value.trim() || null) : null;
+
+    /* CPU model — all types */
+    const cpuSel = document.getElementById('bios_cpu_model').value;
+    let bios_cpu_model = null;
+    if (bios_enabled) {
+        bios_cpu_model = (cpuSel === 'custom_amd' || cpuSel === 'custom_intel')
+            ? (document.getElementById('bios_cpu_model_custom').value.trim() || null)
+            : (cpuSel || null);
+    }
+
+    /* Machine type + KVM accel — only for KVM VM */
+    const bios_machine_type = (bios_enabled && virt_type === 'kvm_vm')
+        ? (document.getElementById('bios_machine_type').value || null)
+        : null;
+    const bios_kvm_enabled = (bios_enabled && virt_type === 'kvm_vm')
+        ? (document.getElementById('bios_kvm').value === '1')
+        : true;
+
+    /* Validation */
+    if (!user_id || !node_id || !virt_type || !os_version) {
+        showToastSafe('Please fill in all required fields.', 'warning'); return;
+    }
+    if (auto_suspend && exp_days < 1) {
+        showToastSafe('Expiration period must be at least 1 day.', 'warning'); return;
+    }
+    if (hostname && !/^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?$/.test(hostname)) {
+        showToastSafe('Hostname contains invalid characters.', 'warning'); return;
+    }
+    if (bios_enabled &&
+        (cpuSel === 'custom_amd' || cpuSel === 'custom_intel') && !bios_cpu_model) {
+        showToastSafe('Please enter a custom CPU model string.', 'warning'); return;
+    }
+
+    const submitBtn = document.getElementById('submitBtn');
+    const btnText   = document.getElementById('btnText');
+    submitBtn.disabled = true;
+    btnText.textContent = 'Processing…';
+    submitBtn.querySelector('i').className = 'fas fa-spinner fa-spin';
+
+    showLoadingSafe();
+    showToastSafe(
+        is_real_vm
+            ? 'Creating KVM Virtual Machine — this may take up to 3 minutes on remote nodes.'
+            : `Creating ${virt_type.toUpperCase()} — this may take up to 3 minutes on remote nodes.`,
+        'info'
+    );
+
+    if (selectedNodeType() === 'proxmox' && window.autoGuestIp) { await window.autoGuestIp(false); }
+    const payload = {
+        user_id:              parseInt(user_id),
+        node_id:              parseInt(node_id),
+        vps_type:             virt_type,
+        is_real_vm,
+        hostname:             hostname || null,
+        os_version,
+        cpu, ram, disk,
+        ip_address, ip_alias, ip_type, aws_private_ip,
+        auto_suspend_enabled: auto_suspend,
+        expiration_days:      exp_days,
+        bandwidth_quota_gb:   bw_quota,
+        bios_config: bios_enabled ? {
+            enabled:      true,
+            cpu_model:    bios_cpu_model,       // all types (LXC/KVM-shared: shown name only)
+            kernel_version: bios_kernel_version, // LXC/KVM-shared only
+            gpu_name:     bios_gpu_name,        // KVM VM only (cosmetic lspci name)
+            gpu_enabled:  document.getElementById('bios_gpu_enabled') ? document.getElementById('bios_gpu_enabled').checked : false, // real GPU passthrough
+            machine_type: bios_machine_type,    // null for LXC/KVM-shared
+            kvm_enabled:  bios_kvm_enabled,
+            board_name:   bios_board_name,      // works for all types
+            vendor:       bios_vendor           // optional manufacturer
+        } : { enabled: false }
+    };
+
+    if (selectedNodeType() === 'proxmox') {
+        if (pveKind === 'lxc' && !pveTemplate) { showToastSafe('Select an LXC template.', 'warning'); resetBtn(); hideLoadingSafe(); return; }
+        if (pveKind === 'qemu' && !pveVmTemplate) { showToastSafe('Select a VM template to clone.', 'warning'); resetBtn(); hideLoadingSafe(); return; }
+        const tplName = pveKind === 'lxc' ? (pveTemplate.split('/').pop().replace(/^download:/, '')) : String(pveVmTemplate).replace(/^auto:/, '');
+        Object.assign(payload, {
+            vps_type: 'pve_' + pveKind, pve_kind: pveKind,
+            pve_ostemplate: pveKind === 'lxc' ? pveTemplate : null,
+            pve_template_vmid: pveKind === 'qemu' ? pveVmTemplate : null,
+            pve_template_storage: (pveOpts && pveOpts.template_storages[0] || {}).storage || 'local',
+            pve_storage: document.getElementById('pve_storage').value,
+            pve_bridge: document.getElementById('pve_bridge').value,
+            pve_ip_cidr: document.getElementById('pve_ip_cidr').value.trim(),
+            pve_gateway: document.getElementById('pve_gateway').value.trim(),
+            pve_vlan: document.getElementById('pve_vlan').value.trim(),
+            routed_enabled: document.getElementById('pve_routed').checked,
+            routed_provider: document.getElementById('pve_routed_provider').value,
+            routed_public_ip: document.getElementById('pve_routed_pub').value.trim(),
+            routed_private_ip: document.getElementById('pve_routed_sec').value.trim(),
+            root_password: document.getElementById('pve_password').value.trim(),
+            pve_start: document.getElementById('pve_start').checked,
+            os_version: 'pve:' + tplName,
+            ip_address: null, bios_config: {enabled: false},
+        });
+    }
+
+    const controller = new AbortController();
+    const timeout    = setTimeout(() => controller.abort(), 300_000);
+
+    try {
+        const res    = await fetch('/admin/vps/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify(payload),
+            signal:  controller.signal
+        });
+        clearTimeout(timeout);
+        const raw = await res.text();
+        let result; try { result = JSON.parse(raw); } catch (e) { result = {success: false, error: `Server error (HTTP ${res.status})`}; }
+
+        if (result.success) {
+            showToastSafe('VPS installation started successfully!', 'success');
+            setTimeout(() => { window.location.href = `/vps/${result.vps_id}/installing`; }, 1000);
+        } else {
+            showToastSafe(result.error || 'Failed to create VPS.', 'danger');
+            resetBtn();
+        }
+    } catch (err) {
+        clearTimeout(timeout);
+        if (err.name === 'AbortError') {
+            showToastSafe('Request timed out. Check your VPS list — creation may still be in progress.', 'warning');
+        } else {
+            showToastSafe('Network error: ' + err.message, 'danger');
+        }
+        resetBtn();
+    } finally {
+        hideLoadingSafe();
+    }
+
+    function resetBtn() {
+        submitBtn.disabled = false;
+        btnText.textContent = 'Create VPS';
+        submitBtn.querySelector('i').className = 'fas fa-plus';
+    }
+});
+
+document.addEventListener('DOMContentLoaded', function(){
+  var c=document.getElementById('pve_routed'); if(c) c.addEventListener('change', function(){
+    document.getElementById('pve_routed_box').classList.toggle('open', c.checked); });
+  var pr=document.getElementById('pve_routed_provider'); if(pr) pr.addEventListener('change', function(){
+    var w=document.getElementById('pve_routed_sec_wrap'); w.style.display=pr.value==='direct'?'none':''; if(pr.value!=='direct'){w.classList.remove('rtx-fade'); void w.offsetWidth; w.classList.add('rtx-fade');} });
+});
+/* Auto-generate a free random private IPv4 */
+async function genPrivIp(inputId, force){
+  var el=document.getElementById(inputId); if(!el) return;
+  if(el.value.trim() && !force) return;
+  try{
+    var n=document.getElementById('node_id'); var r=await fetch('/admin/api/suggest-private-ip?node_id='+(n?n.value:''));
+    var d=await r.json(); if(d.success) el.value=d.ip; else if(force) alert(d.error||'Failed');
+  }catch(e){ if(force) alert('Could not generate IP'); }
+}
+window.autoGuestIp = async function(force){
+  var ci=document.getElementById('pve_ip_cidr'), sel=document.getElementById('pve_bridge'), n=document.getElementById('node_id');
+  if(!ci||!sel||!n) return false;
+  if(ci.value.trim() && ci.value.trim().toLowerCase()!=='dhcp' && !force) return true;
+  var br=(window.PVE_BRIDGES||[]).find(function(b){return b.iface===sel.value});
+  if(!br||!br.cidr) return false;
+  try{ var r=await fetch('/admin/api/suggest-private-ip?node_id='+n.value+'&cidr='+encodeURIComponent(br.cidr)); var d=await r.json();
+    if(d.success){ ci.value=d.cidr; var g=document.getElementById('pve_gateway'); if(!g.value.trim()) g.value=d.gateway; return true; } }catch(e){}
+  return false;
+};
+document.addEventListener('DOMContentLoaded', function(){
+  function addBtn(id){ var el=document.getElementById(id); if(!el||el.dataset.gen) return; el.dataset.gen=1;
+    var b=document.createElement('button'); b.type='button'; b.className='btn btn-secondary btn-sm'; b.style.marginTop='.4rem';
+    b.innerHTML='<i class="fas fa-random"></i> Generate random private IP'; b.onclick=function(){genPrivIp(id,true)};
+    el.insertAdjacentElement('afterend',b); b.id=id+'_genbtn'; }
+  addBtn('aws_private_ip'); addBtn('pve_routed_sec');
+  document.querySelectorAll('.ip-tab').forEach(function(x){x.addEventListener('click',function(){
+    var g=document.getElementById('aws_private_ip_genbtn'); if(g) g.style.display=x.dataset.iptype==='direct'?'none':'';
+    if(x.dataset.iptype!=='direct') genPrivIp('aws_private_ip'); });});
+  var g0=document.getElementById('aws_private_ip_genbtn'); if(g0) g0.style.display='none';
+  var pr=document.getElementById('pve_routed_provider'); if(pr) pr.addEventListener('change',function(){ if(pr.value!=='direct') genPrivIp('pve_routed_sec'); });
+  var ci=document.getElementById('pve_ip_cidr');
+  var bsel=document.getElementById('pve_bridge'); if(bsel) bsel.addEventListener('change',function(){ ci.value=''; document.getElementById('pve_gateway').value=''; window.autoGuestIp(true); });
+  if(ci){ var gb=document.createElement('button'); gb.type='button'; gb.className='btn btn-secondary btn-sm'; gb.style.marginTop='.4rem';
+    gb.innerHTML='<i class="fas fa-random"></i> Regenerate private IP (vmbr0)';
+    gb.onclick=async function(){
+      var sel=document.getElementById('pve_bridge'); var br=(window.PVE_BRIDGES||[]).find(function(b){return b.iface===sel.value});
+      if(!br||!br.cidr){ alert('Selected bridge has no IP/CIDR on the Proxmox node'); return; }
+      try{ var n=document.getElementById('node_id'); var r=await fetch('/admin/api/suggest-private-ip?node_id='+n.value+'&cidr='+encodeURIComponent(br.cidr)); var d=await r.json();
+        if(d.success){ ci.value=d.cidr; document.getElementById('pve_gateway').value=d.gateway; } else alert(d.error||'Failed'); }catch(e){ alert('Could not generate IP'); } };
+    ci.insertAdjacentElement('afterend',gb); }
+});
+</script>
+{% endblock %}

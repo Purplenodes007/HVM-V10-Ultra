@@ -1,0 +1,816 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Nodes - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Node Management{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">Nodes</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+    .nm {
+        --nm-radius: 16px;
+        --nm-ok: #22c55e;
+        --nm-bad: #ef4444;
+        --nm-warn: #f59e0b;
+        --nm-info: #38bdf8;
+        --nm-accent: var(--accent-primary, var(--accent-primary));
+        --nm-surface: var(--bg-secondary, #151823);
+        --nm-surface-2: var(--bg-tertiary, #1d2130);
+        --nm-border: var(--border-color, rgba(148, 163, 184, .16));
+        --nm-text: var(--text-primary, #e5e7eb);
+        --nm-muted: var(--text-muted, #94a3b8);
+    }
+    .nm * { box-sizing: border-box; }
+
+    /* ── Top bar ── */
+    .nm-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+    .nm-top h2 { margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; }
+    .nm-top p { margin: .25rem 0 0; color: var(--nm-muted); font-size: .9rem; }
+    .nm-add {
+        display: inline-flex; align-items: center; gap: .55rem; padding: .7rem 1.2rem; border-radius: 12px;
+        background: linear-gradient(135deg, var(--nm-accent), var(--accent-secondary)); color: #fff; font-weight: 600; font-size: .9rem;
+        text-decoration: none; box-shadow: 0 8px 24px -8px var(--nm-accent); transition: transform .15s, box-shadow .15s;
+    }
+    .nm-add:hover { transform: translateY(-2px); box-shadow: 0 12px 28px -8px var(--nm-accent); color: #fff; }
+
+    /* ── Summary stats ── */
+    .nm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .nm-stat {
+        display: flex; align-items: center; gap: .9rem; padding: 1.1rem 1.2rem; border-radius: var(--nm-radius);
+        background: var(--nm-surface); border: 1px solid var(--nm-border);
+    }
+    .nm-stat-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 1.1rem; flex-shrink: 0; }
+    .nm-stat-ic.i1 { background: rgba(var(--accent-primary-rgb),  .15); color: var(--accent-light); }
+    .nm-stat-ic.i2 { background: rgba(34, 197, 94, .15); color: var(--nm-ok); }
+    .nm-stat-ic.i3 { background: rgba(239, 68, 68, .15); color: var(--nm-bad); }
+    .nm-stat-ic.i4 { background: rgba(56, 189, 248, .15); color: var(--nm-info); }
+    .nm-stat b { display: block; font-size: 1.5rem; line-height: 1.1; font-weight: 700; }
+    .nm-stat span { color: var(--nm-muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+
+    /* ── Toolbar ── */
+    .nm-toolbar { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; margin-bottom: 1.25rem; }
+    .nm-search { position: relative; flex: 1; min-width: 220px; }
+    .nm-search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--nm-muted); font-size: .85rem; }
+    .nm-search input {
+        width: 100%; padding: .7rem 1rem .7rem 2.4rem; border-radius: 12px; border: 1px solid var(--nm-border);
+        background: var(--nm-surface); color: var(--nm-text); font-size: .9rem; outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    .nm-search input:focus { border-color: var(--nm-accent); box-shadow: 0 0 0 3px rgba(var(--accent-primary-rgb),  .2); }
+    .nm-chips { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .nm-chip {
+        padding: .5rem .95rem; border-radius: 999px; border: 1px solid var(--nm-border); background: var(--nm-surface);
+        color: var(--nm-muted); font-size: .82rem; font-weight: 500; cursor: pointer; transition: all .15s;
+    }
+    .nm-chip:hover { color: var(--nm-text); border-color: var(--nm-accent); }
+    .nm-chip.active { background: var(--nm-accent); border-color: var(--nm-accent); color: #fff; }
+
+    /* ── Grid + card ── */
+    .nm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 1.25rem; margin-bottom: 2rem; }
+    @media (max-width: 480px) { .nm-grid { grid-template-columns: 1fr; } }
+    .nm-card {
+        position: relative; overflow: hidden; padding: 1.4rem; border-radius: var(--nm-radius);
+        background: var(--nm-surface); border: 1px solid var(--nm-border);
+        transition: transform .18s, box-shadow .18s, border-color .18s;
+    }
+    .nm-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--nm-ok); }
+    .nm-card.offline::before { background: var(--nm-bad); }
+    .nm-card.issue::before { background: var(--nm-warn); }
+    .nm-card:hover { transform: translateY(-3px); border-color: rgba(var(--accent-primary-rgb),  .45); box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .6); }
+    .nm-card.hidden { display: none; }
+
+    .nm-head { display: flex; align-items: center; gap: .9rem; margin-bottom: 1.2rem; }
+    .nm-avatar { position: relative; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 1.2rem; flex-shrink: 0;
+        background: rgba(34, 197, 94, .14); color: var(--nm-ok); }
+    .nm-card.offline .nm-avatar { background: rgba(239, 68, 68, .14); color: var(--nm-bad); }
+    .nm-card.issue .nm-avatar { background: rgba(245, 158, 11, .14); color: var(--nm-warn); }
+    .nm-avatar .dot { position: absolute; right: -3px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; background: var(--nm-ok); border: 3px solid var(--nm-surface); }
+    .nm-card.online .nm-avatar .dot { animation: nmPulse 2s infinite; }
+    .nm-card.offline .nm-avatar .dot { background: var(--nm-bad); }
+    .nm-card.issue .nm-avatar .dot { background: var(--nm-warn); }
+    @keyframes nmPulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .6); } 70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+
+    .nm-title { min-width: 0; flex: 1; }
+    .nm-title h3 { margin: 0; font-size: 1.08rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nm-loc { color: var(--nm-muted); font-size: .84rem; margin-top: .15rem; }
+    .nm-loc i { margin-right: .35rem; font-size: .75rem; }
+
+    .nm-badges { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+    .nm-badge { display: inline-flex; align-items: center; gap: .3rem; padding: .18rem .6rem; border-radius: 999px; font-size: .7rem; font-weight: 600; letter-spacing: .02em; }
+    .nm-badge.ok { background: rgba(34, 197, 94, .15); color: var(--nm-ok); }
+    .nm-badge.bad { background: rgba(239, 68, 68, .15); color: var(--nm-bad); }
+    .nm-badge.warn { background: rgba(245, 158, 11, .15); color: var(--nm-warn); }
+    .nm-badge.info { background: rgba(56, 189, 248, .15); color: var(--nm-info); }
+
+    /* ── Meters ── */
+    .nm-meters { display: grid; gap: .8rem; margin-bottom: 1.1rem; }
+    .nm-meter-row { display: flex; justify-content: space-between; font-size: .78rem; margin-bottom: .35rem; color: var(--nm-muted); }
+    .nm-meter-row b { color: var(--nm-text); font-weight: 600; }
+    .nm-bar { height: 7px; border-radius: 999px; background: var(--nm-surface-2); overflow: hidden; }
+    .nm-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--nm-ok); transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+    .nm-bar > i.warning { background: var(--nm-warn); }
+    .nm-bar > i.danger { background: var(--nm-bad); }
+    .nm-seen { display: flex; justify-content: space-between; font-size: .78rem; color: var(--nm-muted); padding-top: .2rem; }
+    .nm-seen b { color: var(--nm-text); font-weight: 500; }
+
+    /* ── IPs ── */
+    .nm-ips { padding: .8rem .9rem; border-radius: 12px; background: var(--nm-surface-2); margin-bottom: 1.1rem; display: grid; gap: .55rem; }
+    .nm-ips small { display: block; color: var(--nm-muted); font-size: .66rem; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .3rem; }
+    .nm-chipset { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .nm-ip { padding: .18rem .55rem; border-radius: 8px; background: rgba(148, 163, 184, .12); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; }
+    .nm-ip.alias { background: rgba(56, 189, 248, .12); color: var(--nm-info); }
+
+    /* ── Actions ── */
+    .nm-actions { display: flex; gap: .45rem; flex-wrap: wrap; align-items: center; padding-top: 1rem; border-top: 1px solid var(--nm-border); }
+    .nm-btn {
+        display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .85rem; border-radius: 10px; border: 1px solid var(--nm-border);
+        background: transparent; color: var(--nm-text); font-size: .8rem; font-weight: 500; cursor: pointer; text-decoration: none; transition: all .15s;
+    }
+    .nm-btn:hover { background: var(--nm-surface-2); border-color: rgba(148, 163, 184, .4); color: var(--nm-text); }
+    .nm-btn.primary { background: var(--nm-accent); border-color: var(--nm-accent); color: #fff; }
+    .nm-btn.primary:hover { filter: brightness(1.1); background: var(--nm-accent); color: #fff; }
+    .nm-btn.warn { color: var(--nm-warn); border-color: rgba(245, 158, 11, .4); }
+    .nm-btn.warn:hover { background: rgba(245, 158, 11, .12); }
+    .nm-btn.danger { color: var(--nm-bad); border-color: rgba(239, 68, 68, .35); }
+    .nm-btn.danger:hover { background: rgba(239, 68, 68, .12); border-color: var(--nm-bad); }
+    .nm-btn.solid-danger { background: var(--nm-bad); border-color: var(--nm-bad); color: #fff; }
+    .nm-btn.solid-danger:hover { background: var(--nm-bad); filter: brightness(1.1); color: #fff; }
+    .nm-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .nm-spacer { flex: 1; }
+
+    /* ── Empty ── */
+    .nm-empty { grid-column: 1 / -1; text-align: center; padding: 3.5rem 1rem; border: 2px dashed var(--nm-border); border-radius: var(--nm-radius); }
+    .nm-empty i { font-size: 2.6rem; color: var(--nm-muted); margin-bottom: 1rem; display: block; }
+    .nm-empty h3 { margin: 0 0 .4rem; }
+    .nm-empty p { color: var(--nm-muted); margin: 0 0 1.4rem; }
+    #nmNoMatch { display: none; }
+
+    /* ── Proxmox ── */
+    .nm-top-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+    .nm-add.pve { background: linear-gradient(135deg, #e57000, #f59e0b); }
+    .nm-badge.pve { background: rgba(240, 138, 36, .15); color: #f59e0b; }
+    .nm-btn.pve { color: #f59e0b; border-color: rgba(240, 138, 36, .45); }
+    .nm-btn.pve:hover { background: rgba(240, 138, 36, .12); }
+    .pg-toolbar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+    .pg-toolbar .nm-input { flex: 1; min-width: 180px; font-family: inherit; }
+    .pg-list { display: flex; flex-direction: column; gap: .6rem; }
+    .pg-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .9rem; align-items: center; padding: .85rem 1rem;
+        border: 1px solid var(--nm-border); border-radius: 14px; background: var(--nm-surface-2); }
+    .pg-ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: rgba(var(--accent-primary-rgb),  .14); color: var(--nm-accent); }
+    .pg-ic.qemu { background: rgba(240, 138, 36, .15); color: #f59e0b; }
+    .pg-name { font-weight: 600; display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; word-break: break-word; }
+    .pg-meta { font-size: .78rem; color: var(--nm-muted); margin-top: .2rem; display: flex; gap: .75rem; flex-wrap: wrap; }
+    .pg-act { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+    .pg-act .nm-btn { padding: .4rem .6rem; font-size: .78rem; }
+    .pg-st { font-size: .7rem; padding: .15rem .5rem; border-radius: 999px; font-weight: 600; text-transform: capitalize; }
+    .pg-st.running { background: rgba(34, 197, 94, .15); color: #22c55e; }
+    .pg-st.stopped { background: rgba(239, 68, 68, .14); color: #f87171; }
+    .pg-st.tmpl { background: rgba(148, 163, 184, .18); color: var(--nm-muted); }
+    .pg-empty { text-align: center; color: var(--nm-muted); padding: 2rem 1rem; }
+    @media (max-width: 640px) {
+        .pg-item { grid-template-columns: auto minmax(0, 1fr); }
+        .pg-act { grid-column: 1 / -1; justify-content: flex-start; }
+        .nm-top-actions { width: 100%; }
+        .nm-top-actions .nm-add { flex: 1; justify-content: center; }
+    }
+
+    /* ── Modals ── */
+    .nm-modal { position: fixed; inset: 0; z-index: 1000; display: none; align-items: center; justify-content: center; padding: 1rem;
+        background: rgba(2, 6, 23, .65); backdrop-filter: blur(6px); }
+    .nm-modal.open { display: flex; animation: nmFade .15s ease-out; }
+    @keyframes nmFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes nmPop { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+    .nm-dialog { width: 100%; max-width: 560px; max-height: 90vh; overflow: auto; border-radius: 20px; background: var(--nm-surface); border: 1px solid var(--nm-border);
+        box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7); animation: nmPop .2s ease-out; color: var(--nm-text); }
+    .nm-dhead { display: flex; justify-content: space-between; align-items: center; padding: 1.2rem 1.4rem; border-bottom: 1px solid var(--nm-border); }
+    .nm-dhead h3 { margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: .6rem; }
+    .nm-x { width: 34px; height: 34px; border-radius: 10px; border: none; background: transparent; color: var(--nm-muted); cursor: pointer; }
+    .nm-x:hover { background: var(--nm-surface-2); color: var(--nm-text); }
+    .nm-dbody { padding: 1.4rem; }
+    .nm-dfoot { display: flex; justify-content: flex-end; gap: .6rem; padding: 1rem 1.4rem; border-top: 1px solid var(--nm-border); }
+    .nm-note { padding: .9rem 1rem; border-radius: 12px; background: var(--nm-surface-2); color: var(--nm-muted); font-size: .85rem; margin-bottom: 1rem; line-height: 1.5; }
+    .nm-note.danger { background: rgba(239, 68, 68, .1); color: #fca5a5; border: 1px solid rgba(239, 68, 68, .3); }
+    .nm-label { display: block; font-size: .78rem; color: var(--nm-muted); margin-bottom: .4rem; font-weight: 500; }
+    .nm-input { width: 100%; padding: .7rem .9rem; border-radius: 10px; border: 1px solid var(--nm-border); background: var(--nm-surface-2); color: var(--nm-text); font-family: ui-monospace, Menlo, monospace; font-size: .85rem; outline: none; }
+    .nm-input:focus { border-color: var(--nm-accent); }
+    .nm-row { display: flex; gap: .5rem; margin-bottom: 1rem; }
+    .nm-term { background: #0f111a; border: 1px solid rgba(148, 163, 184, .12); border-radius: 12px; padding: 1rem 1.1rem; font-family: ui-monospace, Menlo, monospace; font-size: .82rem; color: #cdd6f4; line-height: 1.9; }
+    .nm-term .p { color: #a6e3a1; user-select: none; margin-right: .5rem; }
+    .nm-term .c { color: #6c7086; margin-left: .75rem; }
+    .nm-term .h { color: #89b4fa; }
+    .nm-check { display: flex; gap: .7rem; align-items: flex-start; padding: .9rem 1rem; border-radius: 12px; border: 1px solid var(--nm-border); cursor: pointer; margin-bottom: 1rem; }
+    .nm-check input { margin-top: .2rem; accent-color: var(--nm-bad); }
+    .nm-check b { display: block; font-size: .88rem; }
+    .nm-check span { color: var(--nm-muted); font-size: .8rem; }
+</style>
+
+<div class="nm">
+
+    {# ── Summary numbers ── #}
+    {% set total_nodes = nodes|length %}
+    {% set online_nodes = nodes|selectattr('online')|list|length %}
+    {% set offline_nodes = total_nodes - online_nodes %}
+    {% set total_vps_running = nodes|sum(attribute='vps_count') %}
+
+    <div class="nm-top">
+        <div>
+            <h2>Cluster Nodes</h2>
+            <p>Monitor, manage and secure every node in your cluster.</p>
+        </div>
+        <div class="nm-top-actions">
+            <a href="{{ url_for('admin_node_create') }}?type=proxmox" class="nm-add pve"><i class="fas fa-cubes"></i> Add Proxmox Cluster</a>
+            <a href="{{ url_for('admin_node_create') }}" class="nm-add"><i class="fas fa-plus"></i> Add Node</a>
+        </div>
+    </div>
+
+    <div class="nm-stats">
+        <div class="nm-stat"><div class="nm-stat-ic i1"><i class="fas fa-server"></i></div><div><b>{{ total_nodes }}</b><span>Total Nodes</span></div></div>
+        <div class="nm-stat"><div class="nm-stat-ic i2"><i class="fas fa-check-circle"></i></div><div><b>{{ online_nodes }}</b><span>Online</span></div></div>
+        <div class="nm-stat"><div class="nm-stat-ic i3"><i class="fas fa-exclamation-circle"></i></div><div><b>{{ offline_nodes }}</b><span>Offline</span></div></div>
+        <div class="nm-stat"><div class="nm-stat-ic i4"><i class="fas fa-cubes"></i></div><div><b>{{ total_vps_running }}</b><span>Total VPS</span></div></div>
+    </div>
+
+    {% if nodes %}
+    <div class="nm-toolbar">
+        <div class="nm-search">
+            <i class="fas fa-search"></i>
+            <input type="text" id="nmSearch" placeholder="Search by name, location, IP or alias..." autocomplete="off">
+        </div>
+        <div class="nm-chips" id="nmChips">
+            <button class="nm-chip active" data-filter="all">All</button>
+            <button class="nm-chip" data-filter="online">Online</button>
+            <button class="nm-chip" data-filter="offline">Offline</button>
+            <button class="nm-chip" data-filter="issue">Issues</button>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="nm-grid" id="nmGrid">
+        {% for node in nodes %}
+        {% set has_issue = node.health_status in ['circuit_open', 'http_500_circuit_open', 'degraded'] %}
+        {% set state = 'issue' if (node.online and has_issue) else ('online' if node.online else 'offline') %}
+        {% set pct = ((node.vps_count / node.total_vps * 100)|round|int) if node.total_vps else 0 %}
+
+        <div class="nm-card {{ state }}"
+             data-state="{{ state }}{% if has_issue %} issue{% endif %}"
+             data-search="{{ (node.name ~ ' ' ~ (node.location or '') ~ ' ' ~ (node.ip_addresses or [])|join(' ') ~ ' ' ~ (node.ip_aliases or [])|join(' '))|lower|e }}">
+
+            <div class="nm-head">
+                <div class="nm-avatar">
+                    <i class="fas fa-{% if node.online %}server{% else %}plug-circle-xmark{% endif %}"></i>
+                    <span class="dot"></span>
+                </div>
+                <div class="nm-title">
+                    <h3 title="{{ node.name|e }}">{{ node.name }}</h3>
+                    <div class="nm-loc"><i class="fas fa-location-dot"></i>{{ node.location or 'Unknown location' }}</div>
+                    <div class="nm-badges">
+                        <span class="nm-badge {{ 'ok' if node.online else 'bad' }}">{{ node.status }}</span>
+                        {% if node.online %}<span class="nm-badge kvm-badge" data-node="{{ node.id }}"><i class="fas fa-microchip"></i> KVM…</span>{% endif %}
+                        {% if node.health_status == 'circuit_open' %}
+                        <span class="nm-badge warn" title="Circuit breaker is open due to failures"><i class="fas fa-bolt"></i> Circuit Open</span>
+                        {% elif node.health_status == 'http_500_circuit_open' %}
+                        <span class="nm-badge bad" title="Circuit breaker is open due to server errors"><i class="fas fa-bug"></i> Server Errors</span>
+                        {% elif node.health_status == 'degraded' %}
+                        <span class="nm-badge warn" title="Node experiencing issues"><i class="fas fa-triangle-exclamation"></i> Degraded</span>
+                        {% endif %}
+                        {% if node.is_local %}<span class="nm-badge info"><i class="fas fa-house"></i> Local</span>{% endif %}
+                        {% if node.node_type == 'proxmox' %}<span class="nm-badge pve"><i class="fas fa-cubes"></i> Proxmox{% if node.pve_node %} &middot; {{ node.pve_node }}{% endif %}</span>{% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="nm-meters">
+                <div>
+                    <div class="nm-meter-row"><span>VPS Usage</span><b>{{ node.vps_count }} / {{ node.total_vps or '?' }}</b></div>
+                    <div class="nm-bar"><i class="{% if pct > 80 %}danger{% elif pct > 60 %}warning{% endif %}" style="width: {{ pct }}%"></i></div>
+                </div>
+                {% if node.online and node.stats %}
+                {% set cpu = node.stats.cpu|round(1) %}
+                {% set ram = node.stats.ram.percent|round(1) %}
+                <div>
+                    <div class="nm-meter-row"><span>CPU</span><b>{{ cpu }}%</b></div>
+                    <div class="nm-bar"><i class="{% if cpu > 80 %}danger{% elif cpu > 60 %}warning{% endif %}" style="width: {{ [cpu, 100]|min }}%"></i></div>
+                </div>
+                <div>
+                    <div class="nm-meter-row"><span>RAM</span><b>{{ ram }}%</b></div>
+                    <div class="nm-bar"><i class="{% if ram > 80 %}danger{% elif ram > 60 %}warning{% endif %}" style="width: {{ [ram, 100]|min }}%"></i></div>
+                </div>
+                {% endif %}
+                <div class="nm-seen"><span>Last seen</span><b>{{ node.last_seen|relative_time if node.last_seen else 'Never' }}</b></div>
+            </div>
+
+            {% if node.ip_addresses or node.ip_aliases %}
+            <div class="nm-ips">
+                {% if node.ip_aliases %}
+                <div><small>Aliases</small><div class="nm-chipset">{% for a in node.ip_aliases %}<span class="nm-ip alias">{{ a }}</span>{% endfor %}</div></div>
+                {% endif %}
+                {% if node.ip_addresses %}
+                <div><small>IP addresses</small><div class="nm-chipset">{% for ip in node.ip_addresses %}<span class="nm-ip">{{ ip }}</span>{% endfor %}</div></div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <div class="nm-actions">
+                <a href="{{ url_for('admin_node_view', node_id=node.id) }}" class="nm-btn primary"><i class="fas fa-eye"></i> Details</a>
+                <a href="{{ url_for('admin_node_edit', node_id=node.id) }}" class="nm-btn"><i class="fas fa-pen"></i> Edit</a>
+                {% if node.node_type != 'proxmox' %}
+                <a class="nm-btn" href="{{ url_for('admin_node_console', node_id=node.id) }}"><i class="fas fa-terminal"></i> Console</a>
+                {% endif %}
+
+                {% if node.node_type == 'proxmox' %}
+                <button class="nm-btn pve" onclick="openPveGuests({{ node.id }}, '{{ node.name|e }}')"><i class="fas fa-cubes"></i> Proxmox VMs</button>
+                <a class="nm-btn" href="{{ url_for('admin_vps_create') }}?node={{ node.id }}"><i class="fas fa-plus"></i> Create VPS</a>
+                {% endif %}
+                {% if not node.is_local %}
+                <button class="nm-btn" onclick="checkNode({{ node.id }}, this)"><i class="fas fa-stethoscope"></i> Check</button>
+                {% if node.health_status in ['circuit_open', 'http_500_circuit_open'] %}
+                <button class="nm-btn" onclick="speedTune({{ node.id }}, this)"><i class="fas fa-gauge-high"></i> Speed Tune</button>
+                <button class="nm-btn warn" onclick="resetCircuitBreaker({{ node.id }}, '{{ node.name|e }}')"><i class="fas fa-rotate-right"></i> Reset Breaker</button>
+                {% elif node.health_status == 'degraded' %}
+                <button class="nm-btn warn" onclick="resetNodeFailures({{ node.id }}, '{{ node.name|e }}')"><i class="fas fa-arrows-rotate"></i> Reset Failures</button>
+                {% endif %}
+                {% if node.node_type != 'proxmox' %}
+                <button class="nm-btn" onclick="regenerateNodeKey({{ node.id }}, '{{ node.name|e }}')"><i class="fas fa-key"></i> Key</button>
+                {% endif %}
+                {% endif %}
+
+                <span class="nm-spacer"></span>
+                <button class="nm-btn danger"
+                        data-id="{{ node.id }}"
+                        data-name="{{ node.name|e }}"
+                        data-local="{{ 'true' if node.is_local else 'false' }}"
+                        data-vps="{{ node.vps_count or 0 }}"
+                        onclick="openDeleteModal(this)"
+                        title="{% if node.is_local %}Delete LOCAL node (extra confirmation required){% else %}Delete node{% endif %}">
+                    <i class="fas fa-trash"></i>{% if node.is_local %} Local{% endif %}
+                </button>
+            </div>
+        </div>
+        {% endfor %}
+
+        {% if not nodes %}
+        <div class="nm-empty">
+            <i class="fas fa-server"></i>
+            <h3>No nodes configured</h3>
+            <p>Add your first node to start managing VPS instances.</p>
+            <a href="{{ url_for('admin_node_create') }}" class="nm-add"><i class="fas fa-plus"></i> Add Node</a>
+        </div>
+        {% endif %}
+
+        <div class="nm-empty" id="nmNoMatch">
+            <i class="fas fa-magnifying-glass"></i>
+            <h3>No matching nodes</h3>
+            <p>Try a different search term or filter.</p>
+        </div>
+    </div>
+
+    {# ── API Key modal ── #}
+    <div class="nm-modal" id="apiKeyModal">
+        <div class="nm-dialog" style="max-width: 500px;">
+            <div class="nm-dhead">
+                <h3><i class="fas fa-key"></i> New API Key</h3>
+                <button class="nm-x" onclick="hideModal('apiKeyModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="nm-dbody">
+                <div class="nm-note danger"><i class="fas fa-triangle-exclamation"></i> This is the only time you will see this key. Save it securely and never share it publicly.</div>
+                <div class="nm-row" style="margin-bottom: 0;">
+                    <input type="text" id="displayedApiKey" class="nm-input" readonly>
+                    <button class="nm-btn" onclick="copyField('displayedApiKey')"><i class="fas fa-copy"></i> Copy</button>
+                </div>
+            </div>
+            <div class="nm-dfoot">
+                <button class="nm-btn primary" onclick="closeApiKeyModal()">Done</button>
+            </div>
+        </div>
+    </div>
+
+    {# ── Console modal ── #}
+    <div class="nm-modal" id="nodeConsoleModal">
+        <div class="nm-dialog" style="max-width: 640px;">
+            <div class="nm-dhead">
+                <h3><i class="fas fa-terminal"></i> Console — <span id="consoleNodeName"></span></h3>
+                <button class="nm-x" onclick="hideModal('nodeConsoleModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="nm-dbody">
+                <label class="nm-label"><i class="fas fa-desktop"></i> Open web console of a VPS on this node</label>
+                <div id="consoleVpsList" class="nm-term" style="max-height:230px;overflow:auto;margin-bottom:1rem;">
+                    <div style="opacity:.7"><i class="fas fa-circle-notch fa-spin"></i> Loading VPS list…</div>
+                </div>
+                <div id="consoleLocalInfo" style="display: none;">
+                    <div class="nm-note"><i class="fas fa-info-circle"></i> This is the <b>local node</b>. Use SSH on the host server directly, or open a running VPS from its detail page.</div>
+                    <label class="nm-label">Quick LXC commands (run on host)</label>
+                    <div class="nm-term">
+                        <div><span class="p">$</span>lxc list<span class="c"># list all containers</span></div>
+                        <div><span class="p">$</span>lxc exec &lt;name&gt; -- bash<span class="c"># shell into a container</span></div>
+                        <div><span class="p">$</span>lxc info &lt;name&gt;<span class="c"># container details</span></div>
+                        <div><span class="p">$</span>lxc stop &lt;name&gt; --force<span class="c"># force stop</span></div>
+                    </div>
+                </div>
+
+                <div id="consoleRemoteInfo" style="display: none;">
+                    <div class="nm-note"><i class="fas fa-info-circle"></i> Connect to this remote node over SSH, then use <code>lxc exec</code> to enter a container.</div>
+                    <label class="nm-label">Node address</label>
+                    <div class="nm-row">
+                        <input type="text" id="consoleNodeUrl" class="nm-input" readonly>
+                        <button class="nm-btn" onclick="copyField('consoleNodeUrl')"><i class="fas fa-copy"></i></button>
+                    </div>
+                    <div class="nm-term">
+                        <div><span class="p">$</span>ssh root@<span class="h" id="consoleNodeHost">&lt;node-ip&gt;</span></div>
+                        <div><span class="p">$</span>lxc list<span class="c"># list containers</span></div>
+                        <div><span class="p">$</span>lxc exec &lt;name&gt; -- bash<span class="c"># shell into container</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="nm-dfoot">
+                <button class="nm-btn" onclick="hideModal('nodeConsoleModal')">Close</button>
+                <a id="consoleViewDetailsBtn" href="#" class="nm-btn primary"><i class="fas fa-eye"></i> Node Details</a>
+            </div>
+        </div>
+    </div>
+
+    {# ── Proxmox guests modal ── #}
+    <div class="nm-modal" id="pveGuestsModal">
+        <div class="nm-dialog" style="max-width: 820px;">
+            <div class="nm-dhead">
+                <h3><i class="fas fa-cubes" style="color:#f59e0b;"></i> <span id="pgTitle">Proxmox VMs</span></h3>
+                <button class="nm-x" onclick="hideModal('pveGuestsModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="nm-dbody">
+                <div class="pg-toolbar">
+                    <input type="text" id="pgSearch" class="nm-input" placeholder="Search name or VMID..." oninput="renderPveGuests()">
+                    <select id="pgUser" class="nm-input" style="flex:0 1 220px;font-family:inherit;" title="Owner for imported VPS">
+                        <option value="">Import as user...</option>
+                        {% for u in users or [] %}<option value="{{ u.id }}">{{ u.username }}</option>{% endfor %}
+                    </select>
+                    <button class="nm-btn" onclick="loadPveGuests()"><i class="fas fa-rotate"></i></button>
+                </div>
+                <div class="pg-list" id="pgList"><div class="pg-empty"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+            </div>
+        </div>
+    </div>
+
+    {# ── Delete modal ── #}
+    <div class="nm-modal" id="deleteNodeModal">
+        <div class="nm-dialog" style="max-width: 500px;">
+            <div class="nm-dhead">
+                <h3 style="color: var(--nm-bad);"><i class="fas fa-trash"></i> Delete node</h3>
+                <button class="nm-x" onclick="hideModal('deleteNodeModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="nm-dbody">
+                <p style="margin: 0 0 1rem;">Are you sure you want to delete <b id="delNodeName"></b>?</p>
+                <div class="nm-note danger" id="delLocalWarn" style="display: none;">
+                    <i class="fas fa-triangle-exclamation"></i> <b>This is the LOCAL node.</b> Force deleting it permanently removes every VPS container on this server.
+                </div>
+                <label class="nm-check" id="delForceWrap">
+                    <input type="checkbox" id="delForce">
+                    <div><b>Force delete</b><span>Also terminate all <span id="delVpsCount">0</span> VPS on this node. Without this, deletion only works if the node is empty.</span></div>
+                </label>
+                <div id="delTypeWrap" style="display: none;">
+                    <label class="nm-label">Type the node name to confirm</label>
+                    <input type="text" id="delTypeInput" class="nm-input" autocomplete="off">
+                </div>
+            </div>
+            <div class="nm-dfoot">
+                <button class="nm-btn" onclick="hideModal('deleteNodeModal')">Cancel</button>
+                <button class="nm-btn solid-danger" id="delConfirmBtn" onclick="confirmDelete()"><i class="fas fa-trash"></i> Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ─── Modal helpers ───────────────────────────────────────
+function showModal(id) { const m = document.getElementById(id); if (m) m.classList.add('open'); }
+function hideModal(id) { const m = document.getElementById(id); if (m) m.classList.remove('open'); }
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.nm-modal.open').forEach(m => m.classList.remove('open'));
+});
+document.querySelectorAll('.nm-modal').forEach(m => {
+    m.addEventListener('mousedown', e => { if (e.target === m) m.classList.remove('open'); });
+});
+
+// ─── Proxmox guests ──────────────────────────────────────
+let pgNode = null, pgGuests = [];
+const pgEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function pgJson(r) { const t = await r.text(); try { return JSON.parse(t); } catch (e) { return {success:false, error:`Server error (HTTP ${r.status})`}; } }
+
+function openPveGuests(nodeId, name) {
+    pgNode = nodeId;
+    document.getElementById('pgTitle').textContent = `Proxmox VMs · ${name}`;
+    showModal('pveGuestsModal');
+    loadPveGuests();
+}
+async function loadPveGuests() {
+    const list = document.getElementById('pgList');
+    list.innerHTML = '<div class="pg-empty"><i class="fas fa-spinner fa-spin"></i> Loading from Proxmox...</div>';
+    try {
+        const d = await pgJson(await fetch(`/admin/nodes/${pgNode}/proxmox/guests`));
+        if (!d.success) throw new Error(d.error || 'Failed');
+        pgGuests = d.guests; renderPveGuests();
+    } catch (e) { list.innerHTML = `<div class="pg-empty" style="color:#f87171;"><i class="fas fa-triangle-exclamation"></i> ${pgEsc(e.message)}</div>`; }
+}
+function renderPveGuests() {
+    const q = document.getElementById('pgSearch').value.trim().toLowerCase();
+    const rows = pgGuests.filter(g => !q || g.name.toLowerCase().includes(q) || String(g.vmid).includes(q));
+    const list = document.getElementById('pgList');
+    if (!rows.length) { list.innerHTML = '<div class="pg-empty">No guests found</div>'; return; }
+    list.innerHTML = rows.map(g => {
+        const st = g.template ? '<span class="pg-st tmpl">template</span>' : `<span class="pg-st ${pgEsc(g.status)}">${pgEsc(g.status)}</span>`;
+        const run = g.status === 'running';
+        const btns = g.template ? '' : `
+            ${run ? `<button class="nm-btn" onclick="pgAction('${g.type}',${g.vmid},'reboot',this)" title="Reboot"><i class="fas fa-rotate-right"></i></button>
+                     <button class="nm-btn warn" onclick="pgAction('${g.type}',${g.vmid},'shutdown',this)" title="Shutdown"><i class="fas fa-power-off"></i></button>`
+                  : `<button class="nm-btn" onclick="pgAction('${g.type}',${g.vmid},'start',this)" title="Start"><i class="fas fa-play"></i></button>`}
+            ${g.managed ? `<a class="nm-btn primary" href="/vps/${g.vps_id}"><i class="fas fa-arrow-up-right-from-square"></i> Manage</a>`
+                        : `<button class="nm-btn pve" onclick="pgImport('${g.type}',${g.vmid},this)"><i class="fas fa-file-import"></i> Import</button>`}`;
+        return `<div class="pg-item">
+            <div class="pg-ic ${g.type}"><i class="fas fa-${g.type === 'qemu' ? 'desktop' : 'box'}"></i></div>
+            <div><div class="pg-name">${pgEsc(g.name)} ${st}</div>
+                <div class="pg-meta"><span>#${g.vmid} · ${g.type === 'qemu' ? 'KVM' : 'LXC'}</span><span>${g.cpus} CPU</span>
+                <span>${g.maxmem_mb} MB</span><span>${g.maxdisk_gb} GB</span>${run ? `<span>CPU ${g.cpu_pct}%</span><span>up ${pgEsc(g.uptime)}</span>` : ''}</div></div>
+            <div class="pg-act">${btns}</div></div>`;
+    }).join('');
+}
+async function pgAction(type, vmid, action, btn) {
+    if (action === 'shutdown' && !confirm(`Shutdown #${vmid}?`)) return;
+    btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+    try {
+        const d = await pgJson(await fetch(`/admin/nodes/${pgNode}/proxmox/guest/${type}/${vmid}/${action}`, {method:'POST'}));
+        if (!d.success) throw new Error(d.error);
+        if (typeof showToast === 'function') showToast(`#${vmid}: ${action} done`, 'success');
+        loadPveGuests();
+    } catch (e) { if (typeof showToast === 'function') showToast(e.message, 'danger'); btn.disabled = false; btn.innerHTML = old; }
+}
+async function pgImport(type, vmid, btn) {
+    const user_id = document.getElementById('pgUser').value;
+    if (!user_id) { if (typeof showToast === 'function') showToast('Select the owner user first (top of the list)', 'warning'); document.getElementById('pgUser').focus(); return; }
+    btn.disabled = true;
+    try {
+        const d = await pgJson(await fetch(`/admin/nodes/${pgNode}/proxmox/import`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type, vmid, user_id})}));
+        if (!d.success) throw new Error(d.error);
+        if (typeof showToast === 'function') showToast(`Imported as VPS #${d.vps_id}`, 'success');
+        loadPveGuests();
+    } catch (e) { if (typeof showToast === 'function') showToast(e.message, 'danger'); btn.disabled = false; }
+}
+
+// ─── Copy ────────────────────────────────────────────────
+function copyField(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    navigator.clipboard.writeText(el.value)
+        .then(() => showToast('Copied to clipboard', 'success'))
+        .catch(() => showToast('Failed to copy', 'danger'));
+}
+
+// ─── Search + filter ─────────────────────────────────────
+(function () {
+    const search = document.getElementById('nmSearch');
+    const chips = document.querySelectorAll('#nmChips .nm-chip');
+    const cards = document.querySelectorAll('#nmGrid .nm-card');
+    const noMatch = document.getElementById('nmNoMatch');
+    if (!search) return;
+    let active = 'all';
+
+    function apply() {
+        const q = search.value.trim().toLowerCase();
+        let shown = 0;
+        cards.forEach(c => {
+            const okState = active === 'all' || c.dataset.state.split(' ').includes(active);
+            const okText = !q || c.dataset.search.includes(q);
+            const show = okState && okText;
+            c.classList.toggle('hidden', !show);
+            if (show) shown++;
+        });
+        noMatch.style.display = shown === 0 ? 'block' : 'none';
+    }
+    search.addEventListener('input', apply);
+    chips.forEach(ch => ch.addEventListener('click', () => {
+        chips.forEach(x => x.classList.remove('active'));
+        ch.classList.add('active');
+        active = ch.dataset.filter;
+        apply();
+    }));
+})();
+
+// ─── Console ─────────────────────────────────────────────
+function openNodeConsole(btn) {
+    const isLocal = btn.dataset.local === 'true';
+    document.getElementById('consoleNodeName').textContent = btn.dataset.name;
+    document.getElementById('consoleLocalInfo').style.display = isLocal ? 'block' : 'none';
+    document.getElementById('consoleRemoteInfo').style.display = isLocal ? 'none' : 'block';
+
+    if (!isLocal) {
+        const host = btn.dataset.host || '';
+        document.getElementById('consoleNodeUrl').value = btn.dataset.url || host || 'See node details for connection info';
+        document.getElementById('consoleNodeHost').textContent = host || '<node-ip>';
+    }
+    document.getElementById('consoleViewDetailsBtn').href = `/admin/nodes/${btn.dataset.id}/view`;
+    showModal('nodeConsoleModal');
+    loadConsoleVps(btn.dataset.id);
+}
+
+async function loadConsoleVps(nodeId) {
+    const box = document.getElementById('consoleVpsList');
+    box.innerHTML = '<div style="opacity:.7"><i class="fas fa-circle-notch fa-spin"></i> Loading VPS list…</div>';
+    try {
+        const res = await fetch(`/admin/nodes/${nodeId}/vps-list`, { cache: 'no-store' });
+        const d = await res.json();
+        if (!d.success) throw new Error(d.error || 'failed');
+        if (!d.vps.length) { box.innerHTML = '<div style="opacity:.7">No VPS on this node yet.</div>'; return; }
+        box.innerHTML = '';
+        d.vps.forEach(v => {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.35rem 0;';
+            const label = document.createElement('span');
+            label.textContent = v.name + '  ·  ' + v.status;
+            const a = document.createElement('a');
+            a.className = 'nm-btn primary';
+            a.style.cssText = 'padding:.25rem .7rem;font-size:.78rem;';
+            a.innerHTML = '<i class="fas fa-terminal"></i> Console';
+            if (d.proxmox) { a.style.opacity = .4; a.style.pointerEvents = 'none'; a.title = 'Use the Proxmox console'; }
+            else a.href = `/vps/${v.id}/console?mode=node`;
+            row.append(label, a);
+            box.appendChild(row);
+        });
+    } catch (e) {
+        box.innerHTML = '<div style="opacity:.7">Could not load VPS list.</div>';
+    }
+}
+
+// ─── API key modal ───────────────────────────────────────
+function closeApiKeyModal() {
+    hideModal('apiKeyModal');
+    window.location.reload();
+}
+
+async function regenerateNodeKey(nodeId, nodeName) {
+    if (!confirm(`Regenerate API key for "${nodeName}"?\nThe old key becomes invalid immediately.`)) return;
+
+    showLoading();
+    try {
+        const res = await fetch(`/admin/nodes/${nodeId}/regenerate-key`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success && data.api_key) {
+            document.getElementById('displayedApiKey').value = data.api_key;
+            showModal('apiKeyModal');
+        } else {
+            showToast(data.error || 'Regeneration failed', 'danger');
+        }
+    } catch (err) {
+        showToast('Network error', 'danger');
+        console.error(err);
+    } finally {
+        hideLoading();
+    }
+}
+
+// ─── Check node ──────────────────────────────────────────
+async function checkNode(nodeId, btn) {
+    if (btn) btn.disabled = true;
+    showLoading();
+    try {
+        const res = await fetch(`/admin/nodes/${nodeId}/check`);
+        const data = await res.json();
+        if (!data.success) {
+            showToast(data.error || 'Check failed', 'danger');
+            return;
+        }
+        let msg = `Node: ${data.name || '—'}\nStatus: ${data.status?.status || '?'}\nOnline: ${data.online ? 'Yes' : 'No'}\nVPS: ${data.vps_count || 0}/${data.total_vps || '?'}`;
+        if (data.online && data.stats) {
+            msg += `\n\nCPU: ${data.stats.cpu?.toFixed(1)}%\nRAM: ${data.stats.ram?.percent?.toFixed(1)}%\nUptime: ${data.stats.uptime || '?'}`;
+        }
+        alert(msg);
+    } catch (err) {
+        console.error('Check node error:', err);
+        showToast('Check failed: ' + err.message, 'danger');
+    } finally {
+        hideLoading();
+        if (btn) btn.disabled = false;
+    }
+}
+
+// ─── Reset helpers ───────────────────────────────────────
+async function postAction(url, confirmMsg, fallbackErr) {
+    if (!confirm(confirmMsg)) return;
+    showLoading();
+    try {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+        const data = await res.json();
+        if (data.success) {
+            showToast(data.message || 'Done', 'success');
+            setTimeout(() => window.location.reload(), 1200);
+        } else {
+            showToast(data.error || fallbackErr, 'danger');
+        }
+    } catch (err) {
+        showToast('Network error', 'danger');
+        console.error(err);
+    } finally {
+        hideLoading();
+    }
+}
+
+function resetCircuitBreaker(nodeId, nodeName) {
+    postAction(
+        `/admin/nodes/circuit-breakers/reset/${nodeId}`,
+        `Reset circuit breaker for node "${nodeName}"?\n\nThis clears all failure counts and lets the node be used immediately.`,
+        'Failed to reset circuit breaker'
+    );
+}
+
+function resetNodeFailures(nodeId, nodeName) {
+    postAction(
+        `/admin/nodes/failures/reset/${nodeId}`,
+        `Reset all failures for node "${nodeName}"?\n\nThis clears the degraded status and all failure counts.`,
+        'Failed to reset node failures'
+    );
+}
+
+// ─── Delete (modal based) ────────────────────────────────
+const delState = { id: null, name: '', local: false };
+
+function openDeleteModal(btn) {
+    delState.id = btn.dataset.id;
+    delState.name = btn.dataset.name;
+    delState.local = btn.dataset.local === 'true';
+
+    document.getElementById('delNodeName').textContent = delState.name;
+    document.getElementById('delVpsCount').textContent = btn.dataset.vps || '0';
+    document.getElementById('delLocalWarn').style.display = delState.local ? 'block' : 'none';
+    document.getElementById('delForce').checked = false;
+    document.getElementById('delTypeInput').value = '';
+    document.getElementById('delTypeWrap').style.display = 'none';
+    updateDeleteState();
+    showModal('deleteNodeModal');
+}
+
+function updateDeleteState() {
+    const force = document.getElementById('delForce').checked;
+    const needType = delState.local && force;
+    document.getElementById('delTypeWrap').style.display = needType ? 'block' : 'none';
+    const typed = document.getElementById('delTypeInput').value.trim();
+    document.getElementById('delConfirmBtn').disabled = needType && typed !== delState.name;
+}
+
+document.getElementById('delForce').addEventListener('change', updateDeleteState);
+document.getElementById('delTypeInput').addEventListener('input', updateDeleteState);
+
+async function confirmDelete() {
+    const force = document.getElementById('delForce').checked;
+    hideModal('deleteNodeModal');
+    showLoading();
+    try {
+        const res = await fetch(`/admin/nodes/${delState.id}/delete`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ force: force })
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToast(data.message || 'Node deleted successfully', 'success');
+            setTimeout(() => window.location.reload(), 1200);
+        } else if (data.requires_force) {
+            showToast(`Node has ${data.vps_count} VPS. Tick "Force delete" to remove them too.`, 'warning');
+        } else {
+            showToast(data.error || 'Delete failed', 'danger');
+        }
+    } catch (err) {
+        console.error('Delete error:', err);
+        showToast('Network error: ' + err.message, 'danger');
+    } finally {
+        hideLoading();
+    }
+}
+</script>
+
+<script>
+document.querySelectorAll('.kvm-badge').forEach(function(b){
+  fetch('/admin/nodes/'+b.dataset.node+'/kvm-support').then(function(r){return r.json();}).then(function(d){
+    if(!d.success){b.className='nm-badge warn kvm-badge';b.innerHTML='<i class="fas fa-microchip"></i> KVM ?';return;}
+    b.className='nm-badge '+(d.supported?'ok':'bad')+' kvm-badge';
+    b.title=d.detail;
+    b.innerHTML='<i class="fas fa-microchip"></i> '+(d.supported?'KVM supported':'No KVM');
+  }).catch(function(){b.innerHTML='<i class="fas fa-microchip"></i> KVM ?';});
+});
+</script>
+
+<script>
+function speedTune(id, btn){
+  var o=btn.innerHTML; btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Tuning…';
+  fetch('/admin/nodes/'+id+'/speed-tune',{method:'POST'}).then(r=>r.json()).then(function(d){
+    if(typeof showToast==='function') showToast(d.success?('Speed tuned: '+d.message):(d.error||'Failed'), d.success?'success':'danger'); else alert(d.message||d.error);
+  }).catch(function(e){ alert('Failed: '+e); }).then(function(){ btn.disabled=false; btn.innerHTML=o; });
+}
+</script>
+{% endblock %}

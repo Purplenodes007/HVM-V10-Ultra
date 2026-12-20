@@ -1,0 +1,1500 @@
+{% extends "base.html" %}
+{% block title %}{{ vps.hostname or vps.container_name }} - {{ panel_name }}{% endblock %}
+{% block header_title %}{{ vps.hostname or vps.container_name }}{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('vps_list') }}" class="breadcrumb-item">My VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">{{ vps.hostname or vps.container_name }}</span>
+</div>
+{% endblock %}
+{% block content %}
+
+{# Safe bandwidth values (None-proof) #}
+{% set bw_quota = vps.get('bandwidth_quota_gb') or 0 %}
+{% set bw_used  = vps.get('bandwidth_used_gb')  or 0 %}
+
+<!-- VPS Header -->
+<div class="card" style="margin-bottom: 1.5rem;">
+    <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 1rem;">
+            <div class="user-avatar" style="width: 64px; height: 64px; background: linear-gradient(135deg, var(--accent-primary), var(--accent-primary-hover));">
+                <i class="fas fa-server" style="font-size: 2rem;"></i>
+            </div>
+            <div>
+                <h2 style="font-size: 1.5rem; margin-bottom: 0.25rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <span>{{ vps.hostname or vps.container_name }}</span>
+                    {% if vps.whitelisted %}
+                    <i class="fas fa-star" style="color: #fbbf24; font-size: 1.25rem;" title="Whitelisted VPS - Protected from auto-suspension"></i>
+                    {% endif %}
+                </h2>
+                <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+                    <span class="badge badge-info">ID: {{ vps.id }}</span>
+                    <span class="badge" style="background-color: var(--bg-tertiary);">
+                        <i class="fas fa-calendar"></i> Created {{ vps.created_at|relative_time }}
+                    </span>
+                    <div class="status-indicator">
+                        <span class="status-dot {% if vps.suspended %}suspended{% elif stats.status == 'running' %}running{% else %}stopped{% endif %}"></span>
+                        <span>{% if vps.suspended %}Suspended{% elif stats.status == 'running' %}Running{% else %}Stopped{% endif %}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div style="margin-left: auto; display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            {% if not vps.suspended %}
+            <button class="btn btn-{% if stats.status == 'running' %}warning{% else %}success{% endif %}"
+                    onclick="controlVPS('{{ vps.id }}', '{% if stats.status == 'running' %}stop{% else %}start{% endif %}')">
+                <i class="fas fa-{% if stats.status == 'running' %}stop{% else %}play{% endif %}"></i>
+                <span>{% if stats.status == 'running' %}Stop{% else %}Start{% endif %}</span>
+            </button>
+            {% if stats.status == 'running' %}
+            <button class="btn btn-outline" onclick="controlVPS('{{ vps.id }}', 'restart')">
+                <i class="fas fa-sync-alt"></i><span>Restart</span>
+            </button>
+            {% endif %}
+            <a href="{{ url_for('vps_console', vps_id=vps.id) }}" class="btn btn-primary">
+                <i class="fas fa-terminal"></i><span>Console</span>
+            </a>
+            <a href="{{ url_for('vps_files', vps_id=vps.id) }}" class="btn btn-outline">
+                <i class="fas fa-folder-open"></i><span>Files</span>
+            </a>
+            <a href="{{ url_for('vps_snapshots', vps_id=vps.id) }}" class="btn btn-outline">
+                <i class="fas fa-camera"></i><span>Snapshots</span>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Resource Stats -->
+<div class="grid grid-3" style="margin-bottom: 1.5rem;">
+    <div class="card resource-card">
+        <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+            <div class="resource-icon cpu-icon"><i class="fas fa-microchip"></i></div>
+            <div style="flex: 1;">
+                <div style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.25rem;">CPU Usage</div>
+                <div style="font-size: 1.5rem; font-weight: 700;" class="vps-cpu" data-id="{{ vps.id }}">
+                    {% if stats.status == 'running' %}{{ (stats.cpu|default(0, true))|round(1) }}%{% else %}--{% endif %}
+                </div>
+            </div>
+        </div>
+        {% if stats.status == 'running' %}
+        <div class="progress-container">
+            <div class="progress-bar-modern cpu-progress" style="width: {{ stats.cpu|default(0, true) }}%;"><div class="progress-glow"></div></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+            <span>{{ vps.cpu }} Cores</span><span>{{ (stats.cpu|default(0, true))|round(1) }}% Used</span>
+        </div>
+        {% else %}
+        <div style="text-align: center; padding: 1rem; color: var(--text-secondary); font-size: 0.875rem;">VPS is stopped</div>
+        {% endif %}
+    </div>
+
+    <div class="card resource-card">
+        <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+            <div class="resource-icon ram-icon"><i class="fas fa-memory"></i></div>
+            <div style="flex: 1;">
+                <div style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.25rem;">RAM Usage</div>
+                <div style="font-size: 1.5rem; font-weight: 700;" class="vps-ram-pct" data-id="{{ vps.id }}">
+                    {% if stats.status == 'running' %}{{ ((stats.ram.pct if stats.ram else 0)|default(0, true))|round(1) }}%{% else %}--{% endif %}
+                </div>
+            </div>
+        </div>
+        {% if stats.status == 'running' %}
+        <div class="progress-container">
+            <div class="progress-bar-modern ram-progress" style="width: {{ (stats.ram.pct if stats.ram else 0)|default(0, true) }}%;"><div class="progress-glow"></div></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+            <span>{{ vps.ram }}</span>
+            <span class="vps-ram-used" data-id="{{ vps.id }}">{{ ((stats.ram.used if stats.ram else 0)|default(0, true))|round|int }}MB / {{ (stats.ram.total if stats.ram else 0)|default(0, true) }}MB</span>
+        </div>
+        {% else %}
+        <div style="text-align: center; padding: 1rem; color: var(--text-secondary); font-size: 0.875rem;">VPS is stopped</div>
+        {% endif %}
+    </div>
+
+    {% set disk_pct = (stats.disk.use_percent if stats.disk else None) or '0%' %}
+    <div class="card resource-card">
+        <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+            <div class="resource-icon disk-icon"><i class="fas fa-hdd"></i></div>
+            <div style="flex: 1;">
+                <div style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.25rem;">Disk Usage</div>
+                <div style="font-size: 1.5rem; font-weight: 700;" class="vps-disk" data-id="{{ vps.id }}">
+                    {% if stats.status == 'running' and disk_pct != 'Unknown' %}{{ disk_pct }}{% else %}--{% endif %}
+                </div>
+            </div>
+        </div>
+        {% if stats.status == 'running' and disk_pct != 'Unknown' %}
+        <div class="progress-container">
+            <div class="progress-bar-modern disk-progress" style="width: {{ disk_pct|string|replace('%','') }}%;"><div class="progress-glow"></div></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+            <span class="vps-disk-d" data-id="{{ vps.id }}">{% if stats.disk and (stats.disk.used or stats.disk.size) %}{{ stats.disk.used }} / {{ stats.disk.size }}{% else %}{{ vps.storage }}{% endif %}</span><span class="vps-disk-pct2" data-id="{{ vps.id }}">{{ disk_pct }} Used</span>
+        </div>
+        {% else %}
+        <div style="text-align: center; padding: 1rem; color: var(--text-secondary); font-size: 0.875rem;">
+            {% if stats.status == 'running' %}{{ vps.storage }} disk · measuring…{% else %}VPS is stopped{% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs-modern">
+    <div class="tab-modern active" onclick="showTab('overview')"><i class="fas fa-home"></i><span>Overview</span></div>
+    <div class="tab-modern" onclick="showTab('performance')"><i class="fas fa-chart-line"></i><span>Performance</span></div>
+    <div class="tab-modern" onclick="showTab('network')"><i class="fas fa-network-wired"></i><span>Network</span></div>
+    <div class="tab-modern" onclick="showTab('ports')"><i class="fas fa-plug"></i><span>Port Forwarding</span></div>
+    <div class="tab-modern" onclick="showTab('settings')"><i class="fas fa-cog"></i><span>Settings</span></div>
+</div>
+
+<!-- Overview Tab -->
+<div id="tab-overview" class="tab-content active">
+    <div class="grid grid-2" style="margin-top: 1.5rem; gap: 1.5rem;">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-info-circle"></i> System Information</h3>
+            </div>
+            <div class="info-table">
+                <div class="info-row"><span class="info-label">Hostname</span><span class="info-value">{{ vps.hostname or vps.container_name }}</span></div>
+                <div class="info-row"><span class="info-label">Container Name</span><span class="info-value" style="font-family: monospace;">{{ vps.container_name }}</span></div>
+                <div class="info-row">
+                    <span class="info-label">Operating System</span>
+                    <span class="info-value">{% if vps.metadata and vps.metadata.custom_image %}<img src="{{ vps.metadata.custom_image }}" alt="" style="width:28px;height:28px;object-fit:contain;border-radius:6px;vertical-align:middle;margin-right:6px;">{% endif %}<span class="badge badge-info">{% if os_icon_url %}<img src="{{ os_icon_url }}" alt="" style="width:18px;height:18px;object-fit:contain;vertical-align:-4px;border-radius:4px;">{% else %}<i class="{{ os_icon|get_os_icon }}"></i>{% endif %} {{ vps.os_version }}</span>
+</span>
+<script>
+function uploadVpsImage(i){var f=i.files[0];if(!f)return;var fd=new FormData();fd.append('image',f);
+ fetch('/vps/{{ vps.id }}/custom-image',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(d){if(d.success)location.reload();else alert(d.error||'Upload failed');});}
+function removeVpsImage(){var fd=new FormData();fd.append('remove','1');fetch('/vps/{{ vps.id }}/custom-image',{method:'POST',body:fd}).then(function(){location.reload();});}
+</script>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Status</span>
+                    <span class="info-value">
+                        <div class="status-indicator">
+                            <span class="status-dot {% if vps.suspended %}suspended{% elif stats.status == 'running' %}running{% else %}stopped{% endif %}"></span>
+                            <span>{% if vps.suspended %}Suspended{% elif stats.status == 'running' %}Running{% else %}Stopped{% endif %}</span>
+                        </div>
+                    </span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Node</span>
+                    <span class="info-value">{{ node.name }} <span class="badge" style="background: var(--bg-tertiary);">{{ node.location }}</span></span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Public IP Address</span>
+                    <span class="info-value" style="font-family: monospace;">
+                        {% if vps.ip_address %}
+                        <span style="color: var(--accent-success);">{{ vps.ip_address }}</span>
+                        <span class="badge badge-success" style="font-size: 0.7rem; margin-left: 0.5rem;">Routed</span>
+                        {% elif vps.ip_alias %}
+                        {{ vps.ip_alias }} <span class="badge badge-info" style="font-size: 0.7rem;">Alias</span>
+                        {% else %}
+                        <span class="text-muted">No public IP assigned</span>
+                        {% endif %}
+                    </span>
+                </div>
+                {% if vps.aws_private_ip %}
+                <div class="info-row">
+                    <span class="info-label">AWS Private IP</span>
+                    <span class="info-value" style="font-family: monospace;">
+                        <span style="color: #10b981;">{{ vps.aws_private_ip }}</span>
+                        <span class="badge" style="background: rgba(245,158,11,0.15); color: #f59e0b; font-size: 0.7rem; margin-left: 0.5rem;"><i class="fab fa-aws"></i> AWS NAT</span>
+                    </span>
+                </div>
+                {% endif %}
+                <div class="info-row"><span class="info-label">Private IP</span><span class="info-value js-private-ip" style="font-family: monospace;">{{ private_ip }}</span></div>
+                <div class="info-row"><span class="info-label">Created</span><span class="info-value">{{ vps.created_at|relative_time }}</span></div>
+                <div class="info-row"><span class="info-label">Last Started</span><span class="info-value">{{ vps.last_started|relative_time if vps.last_started else 'Never' }}</span></div>
+                {% if stats.status == 'running' %}
+                <div class="info-row"><span class="info-label">Uptime</span><span class="info-value" id="infoUptime">{{ stats.uptime|default('N/A', true) }}</span></div>
+                <div class="info-row"><span class="info-label">Processes</span><span class="info-value" id="infoProcesses">{{ stats.processes|default('N/A', true) }}</span></div>
+                {% endif %}
+                <div class="info-row">
+                    <span class="info-label">Bandwidth Quota</span>
+                    <span class="info-value">
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <span style="font-family: monospace;">
+                                {% if bw_quota > 0 %}
+                                    <i class="fas fa-database" style="color: var(--accent-info);"></i> {{ (bw_quota|string + ' GB') if bw_quota < 1000 else ((bw_quota / 1000)|round(1)|string + ' TB') }} Quota
+                                {% else %}
+                                    <i class="fas fa-database" style="color: var(--text-secondary);"></i> Unlimited
+                                {% endif %}
+                            </span>
+                            <span style="color: var(--text-secondary);">|</span>
+                            <span style="font-family: monospace;" class="bandwidth-usage-header">
+                                <i class="fas fa-chart-line" style="color: var(--accent-warning);"></i> {{ (bw_used|round(2)|string + ' GB') if bw_used else '0 GB' }} Used
+                            </span>
+                            {% if bw_quota > 0 %}
+                            <span style="color: var(--text-secondary);">|</span>
+                            <span style="font-family: monospace;">
+                                {% set usage_percent = (bw_used / bw_quota * 100) %}
+                                <i class="fas fa-percentage" style="color: {% if usage_percent > 90 %}var(--accent-danger){% elif usage_percent > 75 %}var(--accent-warning){% else %}var(--accent-success){% endif %};"></i> {{ usage_percent|round(1) }}%
+                            </span>
+                            {% endif %}
+                            {% if current_user.is_admin %}
+                            <button class="btn btn-sm btn-outline-primary" onclick="showBandwidthQuotaModal()" style="margin-left: 0.5rem;">
+                                <i class="fas fa-edit"></i> Edit
+                            </button>
+                            {% endif %}
+                        </div>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-clock"></i> Expiration Information</h3>
+            </div>
+            {% if vps.whitelisted %}<div style="padding:1rem 1.25rem;color:#fbbf24"><i class="fas fa-star"></i> Whitelisted &mdash; this VPS never expires and is never auto-suspended.</div>{% elif vps.auto_suspend_enabled and vps.expires_at %}
+            {% set expires_dt = vps.expires_at|parse_datetime %}
+            {% if expires_dt %}
+            {% set current_time = now() %}
+            {% set time_diff = (expires_dt - current_time).total_seconds() %}
+            {% set is_expired = time_diff <= 0 %}
+            {% set days_left = (time_diff / 86400)|int if not is_expired else 0 %}
+            {% set hours_left = ((time_diff % 86400) / 3600)|int if not is_expired else 0 %}
+            {% set minutes_left = ((time_diff % 3600) / 60)|int if not is_expired else 0 %}
+            <div class="expiration-card {% if is_expired %}expired{% elif days_left <= 3 %}critical{% elif days_left <= 7 %}warning{% else %}active{% endif %}">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem;">
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <div class="expiration-icon"><i class="fas fa-{% if is_expired %}exclamation-triangle{% else %}clock{% endif %}"></i></div>
+                        <div>
+                            <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em;">Status</div>
+                            <div style="font-size: 1.25rem; font-weight: 700;">
+                                {% if is_expired %}EXPIRED
+                                {% elif days_left == 0 and hours_left == 0 %}{{ minutes_left }} Minutes Left
+                                {% elif days_left == 0 %}{{ hours_left }} Hours Left
+                                {% elif days_left <= 3 %}{{ days_left }} Days Left
+                                {% else %}{{ days_left }} Days Remaining
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% if is_expired %}<span class="badge badge-danger pulse-badge"><i class="fas fa-exclamation-triangle"></i> Expired</span>
+                    {% elif days_left == 0 %}<span class="badge badge-danger pulse-badge"><i class="fas fa-exclamation-triangle"></i> Critical</span>
+                    {% elif days_left <= 3 %}<span class="badge badge-warning pulse-badge"><i class="fas fa-clock"></i> Expiring Soon</span>
+                    {% elif days_left <= 7 %}<span class="badge badge-info"><i class="fas fa-clock"></i> {{ days_left }}d left</span>
+                    {% else %}<span class="badge badge-success"><i class="fas fa-check"></i> Active</span>
+                    {% endif %}
+                </div>
+                <div class="info-table">
+                    <div class="info-row"><span class="info-label">Expiration Date</span><span class="info-value">{{ expires_dt.strftime('%Y-%m-%d %H:%M') }}</span></div>
+                    <div class="info-row">
+                        <span class="info-label">Time Remaining</span>
+                        <span class="info-value">
+                            {% if is_expired %}<span style="color: var(--accent-danger);">Expired — VPS has been suspended</span>
+                            {% elif days_left == 0 and hours_left == 0 %}<span style="color: var(--accent-danger);">{{ minutes_left }} minutes</span>
+                            {% elif days_left == 0 %}<span style="color: var(--accent-danger);">{{ hours_left }} hours, {{ minutes_left }} minutes</span>
+                            {% else %}{{ days_left }} days, {{ hours_left }} hours
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div class="info-row"><span class="info-label">Expiration Period</span><span class="info-value">{{ vps.expiration_days }} days</span></div>
+                    {% if vps.last_renewed_at %}
+                    <div class="info-row"><span class="info-label">Last Renewed</span><span class="info-value">{{ vps.last_renewed_at|parse_datetime|relative_time if vps.last_renewed_at else 'Never' }}</span></div>
+                    {% endif %}
+                    {% if vps.renewal_count %}
+                    <div class="info-row"><span class="info-label">Renewal Count</span><span class="info-value">{{ vps.renewal_count }} time{{ 's' if vps.renewal_count != 1 else '' }}</span></div>
+                    {% endif %}
+                </div>
+                {% if is_expired or days_left <= 7 %}
+                <div class="alert-box {% if is_expired %}danger{% else %}warning{% endif %}">
+                    <i class="fas fa-info-circle"></i>
+                    <div>
+                        <strong>{% if is_expired %}VPS Has Expired{% else %}VPS Expiring Soon{% endif %}</strong>
+                        <p>
+                            {% if is_expired %}This VPS has expired and {% if vps.suspended %}has been suspended{% else %}will be suspended soon{% endif %}. Please contact an administrator to renew your VPS.
+                            {% else %}Your VPS will expire in
+                                {% if days_left == 0 and hours_left == 0 %}{{ minutes_left }} minute{{ 's' if minutes_left != 1 else '' }}.
+                                {% elif days_left == 0 %}{{ hours_left }} hour{{ 's' if hours_left != 1 else '' }}.
+                                {% else %}{{ days_left }} day{{ 's' if days_left != 1 else '' }}.
+                                {% endif %}
+                                Contact an administrator to extend the expiration date.
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+            {% else %}
+            <div class="empty-state-small">
+                <div class="empty-icon"><i class="fas fa-infinity"></i></div>
+                <h4>No Expiration Set</h4>
+                <p>This VPS does not have an expiration date configured.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card" style="margin-top: 1.5rem;">
+        <div class="card-header"><h3 class="card-title"><i class="fas fa-bolt"></i> Quick Actions</h3></div>
+        <div class="action-grid">
+            {% if stats.status == 'running' and not vps.suspended %}
+            <button class="action-button" onclick="generateSSH()">
+                <div class="action-icon" style="background: rgba(59, 130, 246, 0.1); color: #3b82f6;"><i class="fas fa-terminal"></i></div>
+                <div class="action-content"><div class="action-title">SSH Session</div><div class="action-desc">Generate SSH credentials</div></div>
+            </button>
+            {% endif %}
+            <button class="action-button" onclick="showReinstallModal()">
+                <div class="action-icon" style="background: rgba(245, 158, 11, 0.1); color: #f59e0b;"><i class="fas fa-redo-alt"></i></div>
+                <div class="action-content"><div class="action-title">Reinstall OS</div><div class="action-desc">Fresh installation</div></div>
+            </button>
+            {% if current_user.is_admin %}
+            <button class="action-button" onclick="showIPManageModal()">
+                <div class="action-icon" style="background: rgba(139, 92, 246, 0.1); color: #8b5cf6;"><i class="fas fa-network-wired"></i></div>
+                <div class="action-content"><div class="action-title">Manage IP</div><div class="action-desc">Configure public IP</div></div>
+            </button>
+            {% endif %}
+            <button class="action-button" onclick="showRenameModal()">
+                <div class="action-icon" style="background: rgba(16, 185, 129, 0.1); color: #10b981;"><i class="fas fa-pen"></i></div>
+                <div class="action-content"><div class="action-title">Rename VPS</div><div class="action-desc">Change hostname</div></div>
+            </button>
+            {% if current_user.is_admin and not vps.whitelisted %}
+            <button class="action-button" onclick="suspendVPS()">
+                <div class="action-icon" style="background: rgba(239, 68, 68, 0.1); color: #ef4444;"><i class="fas fa-ban"></i></div>
+                <div class="action-content"><div class="action-title">Suspend VPS</div><div class="action-desc">Temporarily disable</div></div>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Performance Tab -->
+<div id="tab-performance" class="tab-content" style="display: none;">
+    <div id="connectionStatus" style="display: none;"></div>
+    <div class="card" style="margin-top: 1.5rem;">
+        <div class="card-header">
+            <h3 class="card-title"><i class="fas fa-chart-line"></i> Live Performance Metrics</h3>
+            <div style="display: flex; gap: 0.5rem; align-items: center;">
+                <select id="timeRange" class="form-control" style="width: auto;" onchange="changeTimeRange()">
+                    <option value="1m">1 Minute</option><option value="5m">5 Minutes</option>
+                    <option value="10m">10 Minutes</option><option value="30m">30 Minutes</option>
+                    <option value="1h" selected>1 Hour</option><option value="6h">6 Hours</option>
+                    <option value="24h">24 Hours</option>
+                </select>
+                <button class="btn btn-sm btn-outline" onclick="refreshCharts()"><i class="fas fa-sync-alt"></i> Refresh</button>
+                <div class="auto-refresh-toggle">
+                    <label style="display: flex; align-items: center; gap: 0.5rem; margin: 0;">
+                        <input type="checkbox" id="autoRefresh" checked onchange="toggleAutoRefresh()">
+                        <span style="font-size: 0.875rem;">Auto Refresh</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+        {% if stats.status == 'running' %}
+        <div class="performance-stats-grid" style="padding: 1.5rem; border-bottom: 1px solid var(--border-color);">
+            <div class="perf-stat-card"><div class="perf-stat-icon cpu-icon"><i class="fas fa-microchip"></i></div><div class="perf-stat-content"><div class="perf-stat-label">CPU Usage</div><div class="perf-stat-value" id="liveCpuValue">{{ (stats.cpu|default(0, true))|round(1) }}%</div><div class="perf-stat-trend" id="cpuTrend"><i class="fas fa-arrow-up"></i> <span>0.0%</span></div></div></div>
+            <div class="perf-stat-card"><div class="perf-stat-icon ram-icon"><i class="fas fa-memory"></i></div><div class="perf-stat-content"><div class="perf-stat-label">RAM Usage</div><div class="perf-stat-value" id="liveRamValue">{{ ((stats.ram.pct if stats.ram else 0)|default(0, true))|round(1) }}%</div><div class="perf-stat-trend" id="ramTrend"><i class="fas fa-arrow-up"></i> <span>0.0%</span></div></div></div>
+            <div class="perf-stat-card"><div class="perf-stat-icon disk-icon"><i class="fas fa-hdd"></i></div><div class="perf-stat-content"><div class="perf-stat-label">Disk Usage</div><div class="perf-stat-value" id="liveDiskValue">{{ disk_pct }}</div><div class="perf-stat-trend" id="diskTrend"><i class="fas fa-minus"></i> <span>Stable</span></div></div></div>
+            <div class="perf-stat-card"><div class="perf-stat-icon network-icon"><i class="fas fa-network-wired"></i></div><div class="perf-stat-content"><div class="perf-stat-label">Network I/O</div><div class="perf-stat-value" id="liveNetworkValue"><div style="font-size: 0.75rem;">↓ <span id="networkRx">{{ (stats.network.rx if stats.network and 'rx' in stats.network else '0 B') }}</span></div><div style="font-size: 0.75rem;">↑ <span id="networkTx">{{ (stats.network.tx if stats.network and 'tx' in stats.network else '0 B') }}</span></div></div></div></div>
+            <div class="perf-stat-card"><div class="perf-stat-icon process-icon"><i class="fas fa-tasks"></i></div><div class="perf-stat-content"><div class="perf-stat-label">Processes</div><div class="perf-stat-value" id="liveProcessValue">{{ stats.processes|default(0, true) }}</div><div class="perf-stat-trend" id="processTrend"><i class="fas fa-minus"></i> <span>Stable</span></div></div></div>
+            <div class="perf-stat-card"><div class="perf-stat-icon load-icon"><i class="fas fa-tachometer-alt"></i></div><div class="perf-stat-content"><div class="perf-stat-label">Load Average</div><div class="perf-stat-value" id="liveLoadValue"><div style="font-size: 0.75rem;">1m: <span id="load1m">{{ (stats.load_average['1min'] if stats.load_average and '1min' in stats.load_average else 0.0)|round(2) }}</span></div><div style="font-size: 0.75rem;">5m: <span id="load5m">{{ (stats.load_average['5min'] if stats.load_average and '5min' in stats.load_average else 0.0)|round(2) }}</span></div></div></div></div>
+        </div>
+        <div style="padding: 1.5rem;">
+            <div class="charts-grid">
+                <div class="chart-container"><h4 class="chart-title">CPU Usage Over Time</h4><div class="chart-wrapper"><canvas id="cpuChart"></canvas></div></div>
+                <div class="chart-container"><h4 class="chart-title">Memory Usage Over Time</h4><div class="chart-wrapper"><canvas id="ramChart"></canvas></div></div>
+                <div class="chart-container"><h4 class="chart-title">Network Traffic</h4><div class="chart-wrapper"><canvas id="networkChart"></canvas></div></div>
+                <div class="chart-container"><h4 class="chart-title">Disk I/O</h4><div class="chart-wrapper"><canvas id="diskIOChart"></canvas></div></div>
+                <div class="chart-container"><h4 class="chart-title">System Load</h4><div class="chart-wrapper"><canvas id="loadChart"></canvas></div></div>
+                <div class="chart-container"><h4 class="chart-title">Process Count</h4><div class="chart-wrapper"><canvas id="processChart"></canvas></div></div>
+            </div>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-chart-line"></i><h3>VPS Not Running</h3>
+            <p>Start the VPS to view performance metrics</p>
+            <button class="btn btn-primary" onclick="controlVPS('{{ vps.id }}', 'start')"><i class="fas fa-play"></i> Start VPS</button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Network Tab -->
+<div id="tab-network" class="tab-content" style="display: none;">
+    <div class="grid grid-2" style="margin-top: 1.5rem; gap: 1.5rem;">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><i class="fas fa-network-wired"></i> Network Information</h3></div>
+            <div class="info-table">
+                <div class="info-row"><span class="info-label">Public IP</span><span class="info-value" style="font-family: monospace;">{{ display_ip }}</span></div>
+                {% if vps.ip_alias %}<div class="info-row"><span class="info-label">IP Alias</span><span class="info-value" style="font-family: monospace;">{{ vps.ip_alias }}</span></div>{% endif %}
+                {% if vps.aws_private_ip %}
+                <div class="info-row">
+                    <span class="info-label">AWS Private IP</span>
+                    <span class="info-value" style="font-family: monospace;">
+                        <span style="color: #10b981;">{{ vps.aws_private_ip }}</span>
+                        <span class="badge" style="background: rgba(245,158,11,0.15); color: #f59e0b; font-size: 0.7rem; margin-left: 0.5rem;"><i class="fab fa-aws"></i> NAT</span>
+                    </span>
+                </div>
+                {% endif %}
+                <div class="info-row"><span class="info-label">Private IP</span><span class="info-value js-private-ip" style="font-family: monospace;">{{ private_ip }}</span></div>
+                {% if stats.status == 'running' and stats.network %}
+                <div class="info-row"><span class="info-label">RX (Received)</span><span class="info-value">{{ (stats.network.rx if stats.network and 'rx' in stats.network else 'N/A') }}</span></div>
+                <div class="info-row"><span class="info-label">TX (Transmitted)</span><span class="info-value">{{ (stats.network.tx if stats.network and 'tx' in stats.network else 'N/A') }}</span></div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><i class="fas fa-plug"></i> Active Port Forwards</h3></div>
+            {% if forwards %}
+            <div style="max-height: 300px; overflow-y: auto;">
+                {% for forward in forwards[:5] %}
+                <div class="port-forward-item">
+                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+                        <div class="port-badge">{{ forward.vps_port }}</div>
+                        <i class="fas fa-arrow-right" style="color: var(--text-secondary);"></i>
+                        <div class="port-badge">{{ forward.host_port }}</div>
+                    </div>
+                    <div style="font-size: 0.875rem; color: var(--text-secondary);">
+                        {% if 'tcp' in forward.protocol and 'udp' in forward.protocol %}<span class="badge badge-info" style="margin-right: 0.25rem;">TCP</span><span class="badge badge-success">UDP</span>{% else %}<span class="badge">{{ forward.protocol|upper }}</span>{% endif %}
+                        - {{ forward.description or 'No description' }}
+                    </div>
+                </div>
+                {% endfor %}
+                {% if forwards|length > 5 %}
+                <div style="text-align: center; padding: 0.75rem;">
+                    <a href="#" onclick="showTab('ports'); return false;" style="color: var(--accent-primary); font-size: 0.875rem;">View all {{ forwards|length }} port forwards <i class="fas fa-arrow-right"></i></a>
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="empty-state-small"><i class="fas fa-plug"></i><p>No port forwards configured</p></div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Port Forwarding Tab -->
+<div id="tab-ports" class="tab-content" style="display: none;">
+    <div class="card" style="margin-top: 1.5rem;">
+        <div class="card-header">
+            <h3 class="card-title"><i class="fas fa-plug"></i> Port Forwarding Rules</h3>
+            <button class="btn btn-primary btn-sm" onclick="showAddPortModal()"><i class="fas fa-plus"></i> Add Port</button>
+        </div>
+        {% if forwards %}
+        <div class="table-responsive">
+            <table class="table-modern">
+                <thead><tr><th>VPS Port</th><th>Host Port</th><th>Protocol</th><th>Description</th><th>Created</th><th>Hits</th><th>Actions</th></tr></thead>
+                <tbody>
+                    {% for forward in forwards %}
+                    <tr>
+                        <td><span class="port-badge">{{ forward.vps_port }}</span></td>
+                        <td><span class="badge badge-info" style="font-family: monospace;">{{ forward.host_port }}</span></td>
+                        <td>{% if 'tcp' in forward.protocol and 'udp' in forward.protocol %}<span class="badge badge-info" style="margin-right: 0.25rem;">TCP</span><span class="badge badge-success">UDP</span>{% else %}<span class="badge">{{ forward.protocol|upper }}</span>{% endif %}</td>
+                        <td>{{ forward.description or '-' }}</td>
+                        <td>{{ forward.created_at|relative_time }}</td>
+                        <td><span class="badge badge-success">{{ forward.hits }}</span></td>
+                        <td><button class="btn btn-sm btn-danger" onclick="removePort('{{ forward.id }}')"><i class="fas fa-trash"></i></button></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i class="fas fa-plug"></i><h3>No Port Forwards</h3>
+            <p>You haven't set up any port forwarding rules yet.</p>
+            <button class="btn btn-primary" onclick="showAddPortModal()"><i class="fas fa-plus"></i> Add Port Forward</button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Settings Tab -->
+<div id="tab-settings" class="tab-content" style="display: none;">
+    <div class="grid grid-2" style="margin-top: 1.5rem; gap: 1.5rem;">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><i class="fas fa-key"></i> VPS Password Management</h3></div>
+            <div style="padding: 1.5rem;">
+                <div class="form-group" style="margin-bottom: 1.5rem;">
+                    <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-weight: 600;"><i class="fas fa-lock"></i> Current Password</label>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        <input type="password" id="currentPasswordDisplay" value="Loading..." readonly style="flex: 1; padding: 0.75rem; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); font-family: 'Courier New', monospace; font-weight: 600;">
+                        <button type="button" class="btn btn-outline" onclick="togglePasswordVisibility()" style="padding: 0.75rem 1rem;"><i id="passwordToggleIcon" class="fas fa-eye"></i></button>
+                        <button type="button" class="btn btn-outline" onclick="copyPassword()" style="padding: 0.75rem 1rem;"><i class="fas fa-copy"></i></button>
+                        <button type="button" class="btn btn-primary" onclick="refreshPassword()" style="padding: 0.75rem 1rem;"><i class="fas fa-sync-alt"></i></button>
+                    </div>
+                    <small id="passwordSource" style="color: var(--text-secondary); display: block; margin-top: 0.5rem;"><i class="fas fa-info-circle"></i> Loading password information...</small>
+                </div>
+                <form onsubmit="changeVPSPassword(event)">
+                    <div class="form-group" style="margin-bottom: 1rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-weight: 600;"><i class="fas fa-key"></i> New Password</label>
+                        <div style="position: relative;">
+                            <input type="password" id="newPassword" class="form-control" placeholder="Enter new password" required minlength="8" maxlength="128" style="padding: 0.75rem; padding-right: 3rem; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); width: 100%;" oninput="checkPasswordStrength()">
+                            <button type="button" class="btn btn-sm btn-outline" onclick="generatePassword()" style="position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); padding: 0.5rem;"><i class="fas fa-magic"></i></button>
+                        </div>
+                        <div id="passwordStrength" class="password-strength" style="margin-top: 0.5rem; display: none;">
+                            <div class="strength-bar"><div id="strengthProgress" class="strength-progress"></div></div>
+                            <div id="strengthText" class="strength-text"></div>
+                        </div>
+                        <small style="color: var(--text-secondary); display: block; margin-top: 0.5rem;">8-128 characters required.</small>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 1.5rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-weight: 600;"><i class="fas fa-check-circle"></i> Confirm New Password</label>
+                        <input type="password" id="confirmPassword" class="form-control" placeholder="Confirm new password" required minlength="8" maxlength="128" style="padding: 0.75rem; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); width: 100%;" oninput="checkPasswordMatch()">
+                        <div id="passwordMatch" style="margin-top: 0.5rem; display: none;"><small id="matchText" style="display: flex; align-items: center; gap: 0.5rem;"></small></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width: 100%;" id="changePasswordBtn"><i class="fas fa-save"></i> Change Password</button>
+                </form>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><i class="fas fa-exclamation-triangle"></i> Danger Zone</h3></div>
+            <div class="danger-zone">
+                <div class="danger-item">
+                    <div><div class="danger-title">Reinstall Operating System</div><div class="danger-desc">Wipe all data and reinstall the OS</div></div>
+                    <button class="btn btn-warning" onclick="showReinstallModal()"><i class="fas fa-redo-alt"></i> Reinstall</button>
+                </div>
+                {% if current_user.is_admin %}
+                <div class="danger-item">
+                    <div><div class="danger-title">Delete VPS</div><div class="danger-desc">Permanently delete this VPS and all its data</div></div>
+                    <button class="btn btn-danger" onclick="deleteVPS()"><i class="fas fa-trash"></i> Delete</button>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MODALS
+══════════════════════════════════════════════════════════════ -->
+
+<!-- Add Port Modal -->
+<div id="addPortModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><h3><i class="fas fa-plus"></i> Add Port Forward</h3><button class="modal-close" onclick="hideModal('addPortModal')">&times;</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>VPS Port</label><input type="number" id="vpsPort" class="form-control" placeholder="8080" min="1" max="65535"></div>
+            <div class="form-group">
+                <label>Protocol</label>
+                <select id="portProtocol" class="form-control"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp,udp">TCP + UDP (Both)</option></select>
+                <small style="color: var(--text-secondary); display: block; margin-top: 0.5rem;">Select TCP+UDP to forward both protocols on the same port</small>
+            </div>
+            <div class="form-group"><label>Description (Optional)</label><input type="text" id="portDescription" class="form-control" placeholder="Web Server"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-outline" onclick="hideModal('addPortModal')">Cancel</button><button class="btn btn-primary" onclick="addPort()"><i class="fas fa-plus"></i> Add Port</button></div>
+    </div>
+</div>
+
+<!-- Reinstall Modal -->
+<div id="reinstallModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><h3><i class="fas fa-redo-alt"></i> Reinstall Operating System</h3><button class="modal-close" onclick="hideModal('reinstallModal')">&times;</button></div>
+        <div class="modal-body">
+            <div class="alert-box warning"><i class="fas fa-exclamation-triangle"></i><div><strong>Warning!</strong><p>This will delete all data on the VPS and perform a fresh installation.</p></div></div>
+            <div class="form-group">
+                <label>Select Operating System</label>
+                <select id="osVersion" class="form-control">
+                    {% for o in os_options %}
+                    <option value="{{ o.value }}" {% if o.value == vps.os_version %}selected{% endif %}>{{ o.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-outline" onclick="hideModal('reinstallModal')">Cancel</button><button class="btn btn-warning" onclick="reinstallVPS()"><i class="fas fa-redo-alt"></i> Reinstall</button></div>
+    </div>
+</div>
+
+{% if current_user.is_admin %}
+<!-- ══════════════════════════════════════════════════════════════
+     IP MANAGEMENT MODAL — Admin only
+     Supports: Direct IP, AWS NAT, and Remove IP
+══════════════════════════════════════════════════════════════ -->
+<div id="ipManageModal" class="modal">
+    <div class="modal-content" style="max-width: 660px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-network-wired"></i> Manage Public IP Address</h3>
+            <button class="modal-close" onclick="hideModal('ipManageModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+
+            <!-- Current IP status banner -->
+            {% if vps.ip_address or vps.aws_private_ip %}
+            <div id="currentIPBanner" style="background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.3); border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <i class="fas fa-check-circle" style="color: #10b981; font-size: 1.2rem;"></i>
+                    <div>
+                        <div style="font-weight: 600; font-size: 0.9rem; color: var(--text-primary);">Currently Assigned IP</div>
+                        <div style="font-family: monospace; font-size: 0.95rem; color: #10b981; margin-top: 0.1rem;">
+                            {{ vps.ip_address or '—' }}
+                            {% if vps.aws_private_ip %}
+                            <span style="color: var(--text-secondary); font-size: 0.8rem; margin-left: 0.5rem;">(private: {{ vps.aws_private_ip }})</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <!-- ★ REMOVE IP BUTTON ★ -->
+                <button class="btn btn-danger btn-sm" onclick="removeVPSIP()" id="removeIPBtn"
+                        style="display: flex; align-items: center; gap: 0.4rem; white-space: nowrap;">
+                    <i class="fas fa-trash-alt"></i> Remove IP
+                </button>
+            </div>
+            {% else %}
+            <div id="currentIPBanner" style="background: rgba(107,114,128,0.08); border: 1px solid rgba(107,114,128,0.25); border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.75rem;">
+                <i class="fas fa-info-circle" style="color: var(--text-secondary);"></i>
+                <span style="color: var(--text-secondary); font-size: 0.9rem;">No public IP is currently assigned to this VPS.</span>
+            </div>
+            {% endif %}
+
+            <!-- Type selector -->
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label class="form-label" style="font-weight: 600; margin-bottom: 0.5rem; display: block;">IP Configuration Type</label>
+                <div style="display: flex; gap: 1rem;">
+                    <label id="label-direct" style="display: flex; align-items: center; gap: 0.75rem; cursor: pointer; padding: 0.875rem 1.25rem; border: 2px solid var(--border-color); border-radius: 10px; flex: 1; transition: all 0.2s;">
+                        <input type="radio" name="ipType" value="direct" onchange="toggleIPType()" style="accent-color: var(--accent-primary); width: 16px; height: 16px;">
+                        <div>
+                            <div style="font-weight: 600; font-size: 0.9rem;">Direct / Routed IP</div>
+                            <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.1rem;">Single public IP (non-AWS)</div>
+                        </div>
+                    </label>
+                    <label id="label-aws" style="display: flex; align-items: center; gap: 0.75rem; cursor: pointer; padding: 0.875rem 1.25rem; border: 2px solid var(--accent-primary); border-radius: 10px; flex: 1; transition: all 0.2s; background: rgba(59,130,246,0.04);">
+                        <input type="radio" name="ipType" value="aws" onchange="toggleIPType()" checked style="accent-color: var(--accent-primary); width: 16px; height: 16px;">
+                        <div>
+                            <div style="font-weight: 600; font-size: 0.9rem;"><i class="fas fa-cloud" style="color: #f59e0b;"></i> Cloud NAT (AWS / Oracle / Azure)</div>
+                            <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.1rem;">Public + Private IP pair (DNAT/SNAT)</div>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <!-- AWS Fields -->
+            <div id="aws-fields">
+                <div style="background: rgba(245,158,11,0.07); border: 1px solid rgba(245,158,11,0.3); border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem;">
+                    <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem;">
+                        <i class="fab fa-aws" style="color: #f59e0b; font-size: 1.1rem;"></i>
+                        <strong style="color: #f59e0b;">Cloud NAT Mode (AWS, Oracle Cloud, Azure)</strong>
+                    </div>
+                    <p style="margin: 0; color: var(--text-secondary); font-size: 0.85rem;">
+                        AWS instances have an <strong>Elastic Public IP</strong> and an internal <strong>Private IP</strong>. Both are required for DNAT/SNAT routing so your container gets a stable public address.
+                    </p>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" style="font-weight: 600;"><i class="fas fa-globe" style="color: #3b82f6;"></i> Elastic Public IP</label>
+                        <input type="text" id="awsPublicIp" class="form-control" placeholder="e.g. 54.123.45.67" value="{{ vps.ip_address or '' }}" oninput="previewNATConfig()" style="font-family: monospace; margin-top: 0.4rem;">
+                        <small style="color: var(--text-secondary); font-size: 0.75rem;">AWS Elastic IP / Oracle reserved public IP / Azure public IP</small>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" style="font-weight: 600;"><i class="fas fa-lock" style="color: #10b981;"></i> Private IP</label>
+                        <input type="text" id="awsPrivateIp" class="form-control" placeholder="e.g. 172.31.10.25" value="{{ vps.aws_private_ip or '' }}" oninput="previewNATConfig()" style="font-family: monospace; margin-top: 0.4rem;">
+                        <small style="color: var(--text-secondary); font-size: 0.75rem;">The secondary private IPv4 the public IP is attached to</small>
+                    </div>
+                </div>
+                <!-- NAT Preview -->
+                <div id="natPreview" style="display: none; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; margin-bottom: 1rem;">
+                    <div style="font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.6rem; font-weight: 600;">NAT Routing Preview</div>
+                    <div style="font-family: monospace; font-size: 0.82rem; display: flex; flex-direction: column; gap: 0.35rem;">
+                        <div style="display: flex; align-items: center; gap: 0.5rem;"><span style="width: 20px; text-align: center;">🌐</span><span style="color: var(--text-secondary);">Public  IP :</span><span id="previewPublic"  style="color: #3b82f6; font-weight: 600;"></span></div>
+                        <div style="display: flex; align-items: center; gap: 0.5rem;"><span style="width: 20px; text-align: center;">🔒</span><span style="color: var(--text-secondary);">Private IP :</span><span id="previewPrivate" style="color: #10b981; font-weight: 600;"></span></div>
+                        <div style="display: flex; align-items: center; gap: 0.5rem;"><span style="width: 20px; text-align: center;">📦</span><span style="color: var(--text-secondary);">Container  :</span><span id="previewInternal" style="color: #8b5cf6; font-weight: 600;"></span></div>
+                        <div style="border-top: 1px solid var(--border-color); margin-top: 0.4rem; padding-top: 0.4rem; color: var(--text-secondary); font-size: 0.75rem; line-height: 1.6;">
+                            DNAT: <span id="previewDNAT"  style="color: #3b82f6;"></span> → <span id="previewDNAT2" style="color: #8b5cf6;"></span><br>
+                            SNAT: <span id="previewSNAT"  style="color: #8b5cf6;"></span> → <span id="previewSNAT2" style="color: #3b82f6;"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Direct IP Fields -->
+            <div id="direct-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label" style="font-weight: 600;">Public IP Address</label>
+                    <input type="text" id="directIpAddress" class="form-control" placeholder="e.g. 162.141.0.29" value="{{ vps.ip_address or '' }}" style="font-family: monospace; margin-top: 0.4rem;">
+                    <small style="color: var(--text-secondary); font-size: 0.75rem; display: block; margin-top: 0.25rem;">Leave empty to remove current IP</small>
+                </div>
+            </div>
+
+            <!-- Warning -->
+            <div style="background: rgba(239,68,68,0.07); border: 1px solid rgba(239,68,68,0.25); border-radius: 8px; padding: 1rem; margin-top: 0.5rem;">
+                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem;">
+                    <i class="fas fa-exclamation-triangle" style="color: #ef4444;"></i>
+                    <strong style="color: #ef4444;">Important</strong>
+                </div>
+                <ul style="margin: 0; padding-left: 1.5rem; color: var(--text-secondary); font-size: 0.85rem; line-height: 1.7;">
+                    <li>VPS must be <strong>running</strong> to change IP</li>
+                    <li>Container will be <strong>restarted</strong> during configuration</li>
+                    <li>SSH will reconnect automatically after ~15 seconds</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="hideModal('ipManageModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="changeVPSIP()">
+                <i class="fas fa-save"></i> Apply IP Configuration
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Bandwidth Quota Modal -->
+<div id="bandwidthQuotaModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><h3><i class="fas fa-database"></i> Bandwidth Quota Management</h3><button class="modal-close" onclick="hideModal('bandwidthQuotaModal')">&times;</button></div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label><i class="fas fa-database"></i> Bandwidth Quota (GB)</label>
+                <input type="number" id="bandwidthQuota" class="form-control" value="{{ bw_quota }}" min="0" max="10000" placeholder="0 = Unlimited">
+                <small class="form-text">Total bandwidth limit in GB (0 = unlimited)</small>
+            </div>
+            <div class="form-group">
+                <label style="display: flex; align-items: center; gap: 0.5rem;">
+                    <input type="checkbox" id="resetUsage" style="margin: 0;"><i class="fas fa-redo"></i> Reset Current Usage
+                </label>
+                <small class="form-text">Check this to reset the bandwidth usage counter to 0</small>
+            </div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-outline" onclick="hideModal('bandwidthQuotaModal')">Cancel</button><button class="btn btn-primary" onclick="updateBandwidthQuota()"><i class="fas fa-save"></i> Update Quota</button></div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Rename Modal -->
+<div id="renameModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><h3><i class="fas fa-pen"></i> Rename VPS</h3><button class="modal-close" onclick="hideModal('renameModal')">&times;</button></div>
+        <div class="modal-body"><div class="form-group"><label>New Hostname</label><input type="text" id="newHostname" class="form-control" value="{{ vps.hostname or vps.container_name }}" placeholder="my-vps"></div></div>
+        <div class="modal-footer"><button class="btn btn-outline" onclick="hideModal('renameModal')">Cancel</button><button class="btn btn-primary" onclick="renameVPS()"><i class="fas fa-check"></i> Rename</button></div>
+    </div>
+</div>
+
+<!-- SSH Loading Modal -->
+<div id="sshLoadingModal" class="modal">
+    <div class="modal-content" style="max-width: 400px;">
+        <div class="modal-body" style="text-align: center; padding: 3rem 2rem;">
+            <div class="loading-spinner" style="margin: 0 auto 1.5rem;"><div class="spinner"></div></div>
+            <h3 style="margin-bottom: 0.5rem;">Generating SSH Session</h3>
+            <p style="color: var(--text-secondary); margin: 0;">Please wait while we set up your SSH session...</p>
+        </div>
+    </div>
+</div>
+
+<!-- SSH Modal -->
+<div id="sshModal" class="modal">
+    <div class="modal-content" style="max-width: 600px;">
+        <div class="modal-header"><h3><i class="fas fa-terminal"></i> SSH Access</h3><button class="modal-close" onclick="hideModal('sshModal')">&times;</button></div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>SSH Command</label>
+                <div style="position: relative;">
+                    <input type="text" id="sshCommand" class="form-control" readonly style="font-family: monospace; padding-right: 40px;">
+                    <button class="copy-btn" onclick="copyToClipboard('sshCommand')" title="Copy"><i class="fas fa-copy"></i></button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Web SSH URL</label>
+                <div style="position: relative;">
+                    <input type="text" id="webUrl" class="form-control" readonly style="padding-right: 40px;">
+                    <button class="copy-btn" onclick="copyToClipboard('webUrl')" title="Copy"><i class="fas fa-copy"></i></button>
+                </div>
+            </div>
+            <div class="alert-box info"><i class="fas fa-info-circle"></i><div><strong>SSH Session Information</strong><p>Use the SSH command in your terminal or click the button below to open Web SSH in your browser.</p></div></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="hideModal('sshModal')">Close</button>
+            <a id="webSshLink" href="#" target="_blank" class="btn btn-primary"><i class="fas fa-external-link-alt"></i> Open Web SSH</a>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     STYLES
+══════════════════════════════════════════════════════════════ -->
+<style>
+.resource-card{transition:transform .2s,box-shadow .2s}.resource-card:hover{transform:translateY(-2px);box-shadow:0 8px 16px rgba(0,0,0,.1)}
+.resource-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.5rem}
+.cpu-icon{background:rgba(59,130,246,.1);color:#3b82f6}.ram-icon{background:rgba(16,185,129,.1);color:#10b981}.disk-icon{background:rgba(245,158,11,.1);color:#f59e0b}
+.progress-container{height:8px;background:var(--bg-tertiary);border-radius:10px;overflow:hidden;position:relative}
+.progress-bar-modern{height:100%;border-radius:10px;transition:width .5s ease;position:relative;overflow:hidden}
+.cpu-progress{background:linear-gradient(90deg,#3b82f6,#60a5fa)}.ram-progress{background:linear-gradient(90deg,#10b981,#34d399)}.disk-progress{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+.progress-glow{position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent);animation:shimmer 2s infinite}
+@keyframes shimmer{0%{left:-100%}100%{left:100%}}
+.tabs-modern{display:flex;gap:.5rem;margin-bottom:1.5rem;border-bottom:2px solid var(--border-color);overflow-x:auto;padding-bottom:0}
+.tab-modern{display:flex;align-items:center;gap:.5rem;padding:.75rem 1.5rem;cursor:pointer;border:none;background:none;color:var(--text-secondary);font-weight:500;transition:all .2s;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap}
+.tab-modern:hover{color:var(--text-primary);background:var(--bg-secondary)}.tab-modern.active{color:var(--accent-primary);border-bottom-color:var(--accent-primary)}
+.info-table{display:flex;flex-direction:column}.info-row{display:flex;justify-content:space-between;padding:.75rem 0;border-bottom:1px solid var(--border-color)}.info-row:last-child{border-bottom:none}
+.info-label{color:var(--text-secondary);font-size:.875rem}.info-value{font-weight:500;text-align:right}
+.expiration-card{padding:1.5rem;border-radius:12px;border-left:4px solid}
+.expiration-card.active{background:rgba(59,130,246,.05);border-left-color:#3b82f6}.expiration-card.warning{background:rgba(245,158,11,.05);border-left-color:#f59e0b}
+.expiration-card.critical,.expiration-card.expired{background:rgba(239,68,68,.07);border-left-color:#ef4444}
+.expiration-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.5rem}
+.expiration-card.active .expiration-icon{background:rgba(59,130,246,.2);color:#3b82f6}
+.expiration-card.warning .expiration-icon{background:rgba(245,158,11,.2);color:#f59e0b}
+.expiration-card.critical .expiration-icon,.expiration-card.expired .expiration-icon{background:rgba(239,68,68,.2);color:#ef4444}
+.alert-box{display:flex;gap:.75rem;padding:1rem;border-radius:8px;margin-top:1rem}
+.alert-box.info{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2)}.alert-box.warning{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2)}.alert-box.danger{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2)}
+.alert-box i{margin-top:.25rem}.alert-box.info i{color:#3b82f6}.alert-box.warning i{color:#f59e0b}.alert-box.danger i{color:#ef4444}
+.alert-box strong{display:block;margin-bottom:.5rem}.alert-box p{margin:0;font-size:.875rem;color:var(--text-secondary)}
+.action-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 200px), 1fr));gap:1rem}
+.action-button{display:flex;align-items:center;gap:1rem;padding:1rem;background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:12px;cursor:pointer;transition:all .2s}
+.action-button:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.1);border-color:var(--accent-primary)}
+.action-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;flex-shrink:0}
+.action-content{flex:1}.action-title{font-weight:600;margin-bottom:.25rem;color:var(--text-primary)}.action-desc{font-size:.75rem;color:var(--text-secondary)}
+.port-forward-item{padding:1rem;border-bottom:1px solid var(--border-color)}.port-forward-item:last-child{border-bottom:none}
+.port-badge{display:inline-flex;align-items:center;justify-content:center;padding:.25rem .75rem;background:var(--bg-tertiary);border-radius:6px;font-family:monospace;font-weight:600;font-size:.875rem}
+.table-modern{width:100%;border-collapse:collapse}.table-modern thead{background:var(--bg-secondary)}
+.table-modern th{padding:.75rem;text-align:left;font-weight:600;font-size:.875rem;color:var(--text-secondary);border-bottom:2px solid var(--border-color)}
+.table-modern td{padding:.75rem;border-bottom:1px solid var(--border-color)}.table-modern tr:hover{background:var(--bg-secondary)}
+.danger-zone{display:flex;flex-direction:column;gap:1rem}
+.danger-item{display:flex;justify-content:space-between;align-items:center;padding:1rem;background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:8px}
+.danger-title{font-weight:600;margin-bottom:.25rem}.danger-desc{font-size:.875rem;color:var(--text-secondary)}
+.empty-state{text-align:center;padding:3rem 1rem;color:var(--text-secondary)}.empty-state i{font-size:3rem;margin-bottom:1rem;opacity:.5}.empty-state h3{margin-bottom:.5rem}.empty-state p{margin-bottom:1.5rem}
+.empty-state-small{text-align:center;padding:2rem 1rem}
+.empty-state-small .empty-icon{width:64px;height:64px;margin:0 auto 1rem;border-radius:50%;background:var(--bg-tertiary);display:flex;align-items:center;justify-content:center;font-size:2rem;color:var(--text-secondary)}
+.empty-state-small h4{margin-bottom:.5rem}.empty-state-small p{color:var(--text-secondary);margin:0}
+.copy-btn{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:var(--accent-primary);border:none;color:white;padding:.5rem;border-radius:4px;cursor:pointer;transition:all .2s}
+.copy-btn:hover{background:var(--accent-primary-hover)}
+.pulse-badge{animation:pulse 2s ease-in-out infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.7}}
+.loading-spinner{width:80px;height:80px;position:relative}.spinner{width:100%;height:100%;border:4px solid var(--bg-tertiary);border-top:4px solid var(--accent-primary);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+.password-strength{margin-top:.5rem}.strength-bar{height:4px;background:var(--bg-tertiary);border-radius:2px;overflow:hidden;margin-bottom:.5rem}
+.strength-progress{height:100%;transition:width .3s ease,background-color .3s ease;border-radius:2px}
+.strength-progress.weak{background:#ef4444;width:25%}.strength-progress.fair{background:#f59e0b;width:50%}.strength-progress.good{background:#3b82f6;width:75%}.strength-progress.strong{background:#10b981;width:100%}
+.strength-text{font-size:.75rem;font-weight:500;display:flex;align-items:center;gap:.5rem}
+.strength-text.weak{color:#ef4444}.strength-text.fair{color:#f59e0b}.strength-text.good{color:#3b82f6}.strength-text.strong{color:#10b981}
+.performance-stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 200px), 1fr));gap:1rem}
+.perf-stat-card{display:flex;align-items:center;gap:1rem;padding:1rem;background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:12px;transition:all .2s ease}
+.perf-stat-card:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.1)}
+.perf-stat-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;flex-shrink:0}
+.network-icon{background:rgba(139,69,19,.1);color:#8b4513}.process-icon{background:rgba(75,0,130,.1);color:#4b0082}.load-icon{background:rgba(255,20,147,.1);color:#ff1493}
+.perf-stat-content{flex:1}.perf-stat-label{font-size:.75rem;color:var(--text-secondary);margin-bottom:.25rem;text-transform:uppercase;letter-spacing:.05em}
+.perf-stat-value{font-size:1.25rem;font-weight:700;color:var(--text-primary);margin-bottom:.25rem}
+.perf-stat-trend{font-size:.75rem;display:flex;align-items:center;gap:.25rem}.perf-stat-trend.up{color:var(--accent-danger)}.perf-stat-trend.down{color:var(--accent-success)}.perf-stat-trend.stable{color:var(--text-secondary)}
+.charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 400px), 1fr));gap:2rem}
+.chart-container{background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:12px;padding:1.5rem;transition:all .2s ease}
+.chart-container:hover{box-shadow:0 4px 12px rgba(0,0,0,.1)}.chart-title{font-size:1rem;font-weight:600;color:var(--text-primary);margin-bottom:1rem;display:flex;align-items:center;gap:.5rem}
+.chart-wrapper{height:250px;position:relative}
+.auto-refresh-toggle{display:flex;align-items:center;gap:.5rem}.auto-refresh-toggle input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent-primary)}
+#timeRange{min-width:120px;padding:.5rem;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-secondary);color:var(--text-primary);font-size:.875rem}
+#connectionStatus{background:#fff3cd;border:1px solid #ffeaa7;color:#856404;padding:8px 12px;border-radius:4px;margin:10px 0;font-size:.9rem;display:none}
+/* Remove IP button spin animation while loading */
+#removeIPBtn.loading i{animation:spin 1s linear infinite}
+@media(max-width:1200px){.charts-grid{grid-template-columns:1fr}.performance-stats-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+@media(max-width:768px){.performance-stats-grid{grid-template-columns:1fr}.chart-wrapper{height:200px}.grid-2,.grid-3{grid-template-columns:1fr}.action-grid{grid-template-columns:1fr}.tabs-modern{overflow-x:auto}}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
+<script>
+const vpsId = {{ vps.id }};
+const renderedStatus = {{ (stats.status or '')|tojson }};
+
+// Parse a fetch() response as JSON even when the server sent an HTML error page
+async function safeJson(r) {
+    const txt = await r.text();
+    try { return JSON.parse(txt); }
+    catch (e) { return { success: false, error: `Server error (HTTP ${r.status})` }; }
+}
+
+// ── AJAX fast load ───────────────────────────────────────────────────────────
+// The page is rendered instantly from the database. Live data (CPU, RAM, disk,
+// private IP, uptime) is fetched here in the background.
+async function loadLiveDetails() {
+    try {
+        const r = await fetch(`/vps/${vpsId}/stats`, {headers:{'X-Requested-With':'XMLHttpRequest'}, signal: AbortSignal.timeout(15000)});
+        if (!r.ok) return;
+        const d = await safeJson(r);
+        if (!d.success || !d.stats) return;
+        const st = d.stats;
+
+        // Real state differs from what the DB said -> reload once so buttons/sections match
+        if (!st.connection_issue && st.status && st.status !== renderedStatus &&
+            ['running','stopped','frozen'].includes(st.status)) {
+            const key = `vpsReload_${vpsId}`;
+            if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); location.reload(); return; }
+        }
+        sessionStorage.removeItem(`vpsReload_${vpsId}`);
+
+        document.querySelectorAll('.js-private-ip').forEach(el => el.textContent = st.private_ip || 'N/A');
+        const up = document.getElementById('infoUptime');    if (up) up.textContent = st.uptime || 'N/A';
+        const pr = document.getElementById('infoProcesses'); if (pr) pr.textContent = st.processes ?? 'N/A';
+        if (st.status === 'running' && typeof updateResourceCards === 'function') updateResourceCards(st);
+        if (typeof updateLiveStatCards === 'function') updateLiveStatCards(st);
+    } catch (e) { console.warn('Live details failed:', e.message); }
+}
+document.addEventListener('DOMContentLoaded', loadLiveDetails);
+let cpuChart, ramChart, networkChart, diskIOChart, loadChart, processChart;
+let currentTimeRange = '1h';
+let autoRefreshEnabled = true;
+let autoRefreshInterval;
+let metricsHistory = [];
+let previousMetrics = null;
+
+const chartColors = {
+    cpu:'#3b82f6',ram:'#10b981',disk:'#f59e0b',networkRx:'#3b82f6',networkTx:'#f59e0b',
+    diskRead:'#8b5cf6',diskWrite:'#ef4444',load1:'#06b6d4',load5:'#84cc16',load15:'#f97316',processes:'#6366f1'
+};
+
+// ── Tab ──────────────────────────────────────────────────────────────────────
+function showTab(tabName) {
+    document.querySelectorAll('.tab-modern').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+    document.querySelector(`.tab-modern[onclick="showTab('${tabName}')"]`).classList.add('active');
+    document.getElementById(`tab-${tabName}`).style.display = 'block';
+    if (tabName === 'performance' && !cpuChart) setTimeout(initCharts, 100);
+}
+
+// ── VPS Control ──────────────────────────────────────────────────────────────
+async function controlVPS(vpsId, action) {
+    if (!confirm(`Are you sure you want to ${action} this VPS?`)) return;
+    try {
+        const r = await fetch(`/vps/${vpsId}/control/${action}`, {method:'POST',headers:{'Content-Type':'application/json'}});
+        const d = await r.json();
+        if (d.success) { showToast(d.message,'success'); setTimeout(()=>location.reload(),2000); }
+        else showToast(d.error||'Operation failed','error');
+    } catch(e){ showToast('Failed to control VPS: '+e.message,'error'); }
+}
+
+// ── Modals ───────────────────────────────────────────────────────────────────
+function showModal(id){ const el=document.getElementById(id); if(el) el.classList.add('show'); }
+function hideModal(id){ const el=document.getElementById(id); if(el) el.classList.remove('show'); }
+function showAddPortModal(){ showModal('addPortModal'); }
+function showReinstallModal(){ showModal('reinstallModal'); }
+function showRenameModal(){ showModal('renameModal'); }
+function showBandwidthQuotaModal(){ showModal('bandwidthQuotaModal'); }
+function showIPManageModal(){ showModal('ipManageModal'); }
+
+// ── IP Type Toggle ────────────────────────────────────────────────────────────
+function toggleIPType() {
+    const type = document.querySelector('input[name="ipType"]:checked').value;
+    document.getElementById('aws-fields').style.display    = type==='aws'    ? 'block' : 'none';
+    document.getElementById('direct-fields').style.display = type==='direct' ? 'block' : 'none';
+    document.getElementById('label-aws').style.borderColor    = type==='aws'    ? 'var(--accent-primary)' : 'var(--border-color)';
+    document.getElementById('label-direct').style.borderColor = type==='direct' ? 'var(--accent-primary)' : 'var(--border-color)';
+    document.getElementById('label-aws').style.background    = type==='aws'    ? 'rgba(59,130,246,0.04)' : '';
+    document.getElementById('label-direct').style.background = type==='direct' ? 'rgba(59,130,246,0.04)' : '';
+}
+
+// ── NAT Preview ───────────────────────────────────────────────────────────────
+function previewNATConfig() {
+    const pub  = document.getElementById('awsPublicIp').value.trim();
+    const priv = document.getElementById('awsPrivateIp').value.trim();
+    const preview = document.getElementById('natPreview');
+    if (!pub && !priv) { preview.style.display='none'; return; }
+    let internal = '—';
+    if (pub) {
+        const parts = pub.split('.');
+        if (parts.length === 4) {
+            const last = parseInt(parts[3]);
+            internal = (last >= 2 && last <= 253) ? `10.89.0.${last}` : '10.89.0.???';
+        }
+    }
+    preview.style.display = 'block';
+    document.getElementById('previewPublic').textContent   = pub      || '—';
+    document.getElementById('previewPrivate').textContent  = priv     || '—';
+    document.getElementById('previewInternal').textContent = internal;
+    document.getElementById('previewDNAT').textContent     = pub      || '—';
+    document.getElementById('previewDNAT2').textContent    = internal;
+    document.getElementById('previewSNAT').textContent     = internal;
+    document.getElementById('previewSNAT2').textContent    = pub      || '—';
+}
+
+// ── Apply IP (AWS + Direct) ───────────────────────────────────────────────────
+async function changeVPSIP() {
+    const type    = document.querySelector('input[name="ipType"]:checked')?.value || 'direct';
+    const ipRegex = /^(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)$/;
+
+    if (type === 'aws') {
+        const publicIp  = document.getElementById('awsPublicIp').value.trim();
+        const privateIp = document.getElementById('awsPrivateIp').value.trim();
+        if (!publicIp)               { showToast('Please enter the AWS Elastic Public IP', 'error');  return; }
+        if (!privateIp)              { showToast('Please enter the AWS Private IP',         'error');  return; }
+        if (!ipRegex.test(publicIp)) { showToast('Invalid Public IP format',               'error');  return; }
+        if (!ipRegex.test(privateIp)){ showToast('Invalid Private IP format',              'error');  return; }
+
+        const lastOctet = parseInt(publicIp.split('.')[3]);
+        const internal  = (lastOctet>=2&&lastOctet<=253) ? `10.89.0.${lastOctet}` : '10.89.0.???';
+        if (!confirm(`Apply AWS NAT routing?\n\n  Public IP  : ${publicIp}\n  Private IP : ${privateIp}\n  Container  : ${internal}\n\nThe container will be restarted.`)) return;
+
+        try {
+            const r = await fetch(`/vps/${vpsId}/ip`, {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({ ip_address: publicIp, private_ip: privateIp, ip_type: 'aws' })
+            });
+            const d = await r.json();
+            if (d.success) { hideModal('ipManageModal'); showToast(d.message||`AWS NAT configured: ${publicIp}`,'success'); setTimeout(()=>window.location.reload(),2500); }
+            else showToast(d.error||'Failed to configure IP','error');
+        } catch(e){ showToast('Request failed: '+e.message,'error'); }
+
+    } else {
+        const newIp     = document.getElementById('directIpAddress').value.trim();
+        const currentIp = {{ (vps.ip_address or '')|tojson }};
+        if (newIp && !ipRegex.test(newIp)) { showToast('Invalid IP address format','error'); return; }
+        if (newIp === currentIp)            { showToast('IP is the same as current','warning'); return; }
+
+        const action = newIp ? (currentIp ? 'change' : 'add') : 'remove';
+        const msg    = action==='change' ? `Change IP from ${currentIp} to ${newIp}?`
+                     : action==='add'    ? `Add IP ${newIp}?`
+                     :                    `Remove IP ${currentIp}?`;
+        if (!confirm(msg+'\n\nThe VPS will be restarted.')) return;
+
+        try {
+            const r = await fetch(`/vps/${vpsId}/ip`, {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({ ip_address: newIp, ip_type: 'direct' })
+            });
+            const d = await r.json();
+            if (d.success) { hideModal('ipManageModal'); showToast(d.message||'IP updated','success'); setTimeout(()=>window.location.reload(),2000); }
+            else showToast(d.error||'Failed to update IP','error');
+        } catch(e){ showToast('Request failed: '+e.message,'error'); }
+    }
+}
+
+// ── ★ REMOVE IP ★ ─────────────────────────────────────────────────────────────
+async function removeVPSIP() {
+    const currentIp      = {{ (vps.ip_address or '')|tojson }};
+    const currentPrivate = {{ (vps.aws_private_ip or '')|tojson }};
+
+    if (!currentIp && !currentPrivate) {
+        showToast('No IP is currently assigned to this VPS.', 'warning');
+        return;
+    }
+
+    const ipDisplay = currentIp || '(none)';
+    const details   = currentPrivate
+        ? `  Public IP  : ${ipDisplay}\n  Private IP : ${currentPrivate}`
+        : `  IP Address : ${ipDisplay}`;
+
+    if (!confirm(`Remove IP from this VPS?\n\n${details}\n\nAll iptables / routing rules for this IP will be cleared.\nThe VPS network will be restored to its bridge default.`)) return;
+
+    const btn = document.getElementById('removeIPBtn');
+    if (btn) { btn.disabled = true; btn.classList.add('loading'); btn.innerHTML = '<i class="fas fa-spinner"></i> Removing...'; }
+
+    try {
+        const r = await fetch(`/vps/${vpsId}/ip/remove`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+            body: JSON.stringify({
+                ip_address:  currentIp,
+                private_ip:  currentPrivate,
+                ip_type:     currentPrivate ? 'aws' : 'direct'
+            })
+        });
+        const d = await safeJson(r);
+        if (d.success) {
+            hideModal('ipManageModal');
+            showToast(d.message || 'IP removed successfully', 'success');
+            setTimeout(() => window.location.reload(), 2000);
+        } else {
+            showToast(d.error || 'Failed to remove IP', 'error');
+            if (btn) { btn.disabled=false; btn.classList.remove('loading'); btn.innerHTML='<i class="fas fa-trash-alt"></i> Remove IP'; }
+        }
+    } catch(e) {
+        showToast('Request failed: ' + e.message, 'error');
+        if (btn) { btn.disabled=false; btn.classList.remove('loading'); btn.innerHTML='<i class="fas fa-trash-alt"></i> Remove IP'; }
+    }
+}
+
+// ── Bandwidth quota ───────────────────────────────────────────────────────────
+async function updateBandwidthQuota() {
+    const quotaGb   = parseInt(document.getElementById('bandwidthQuota').value) || 0;
+    const resetUsage= document.getElementById('resetUsage').checked;
+    if (quotaGb < 0 || quotaGb > 10000) { showToast('Quota must be between 0 and 10000 GB','error'); return; }
+    try {
+        const r = await fetch(`/vps/${vpsId}/bandwidth-quota`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quota_gb:quotaGb,reset_usage:resetUsage})});
+        const d = await r.json();
+        if (d.success) { hideModal('bandwidthQuotaModal'); showToast('Bandwidth quota updated','success'); setTimeout(()=>window.location.reload(),1500); }
+        else showToast(d.error||'Failed to update quota','error');
+    } catch(e){ showToast('Failed: '+e.message,'error'); }
+}
+
+// ── Clipboard ─────────────────────────────────────────────────────────────────
+function copyToClipboard(id){ const el=document.getElementById(id); el.select(); el.setSelectionRange(0,99999); document.execCommand('copy'); showToast('Copied!','success'); }
+
+// ── SSH ───────────────────────────────────────────────────────────────────────
+async function generateSSH() {
+    showModal('sshLoadingModal');
+    try {
+        const r = await fetch(`/vps/${vpsId}/ssh`,{method:'POST',headers:{'Content-Type':'application/json'}});
+        const d = await r.json();
+        hideModal('sshLoadingModal');
+        if (d.success) {
+            document.getElementById('sshCommand').value = d.ssh_url||'';
+            document.getElementById('webUrl').value     = d.web_url||'';
+            document.getElementById('webSshLink').href  = d.web_url||'#';
+            showModal('sshModal'); showToast('SSH session generated','success');
+        } else showToast(d.error||'Failed to generate SSH','error');
+    } catch(e){ hideModal('sshLoadingModal'); showToast('Failed: '+e.message,'error'); }
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+function showToast(message, type='info') {
+    const t = document.createElement('div');
+    t.style.cssText='position:fixed;top:20px;right:20px;padding:1rem 1.5rem;background:var(--bg-primary);border:1px solid var(--border-color);border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);z-index:10000;animation:slideIn .3s ease;';
+    const icon  = type==='success'?'check-circle':type==='error'?'exclamation-circle':'info-circle';
+    const color = type==='success'?'#10b981':type==='error'?'#ef4444':'#3b82f6';
+    t.innerHTML=`<div style="display:flex;align-items:center;gap:.75rem;"><i class="fas fa-${icon}" style="color:${color};font-size:1.25rem;"></i><span>${message}</span></div>`;
+    document.body.appendChild(t);
+    setTimeout(()=>{ t.style.animation='slideOut .3s ease'; setTimeout(()=>t.remove(),300); },3000);
+}
+
+// ── Ports ─────────────────────────────────────────────────────────────────────
+async function addPort() {
+    const vpsPort=document.getElementById('vpsPort').value, protocol=document.getElementById('portProtocol').value, description=document.getElementById('portDescription').value;
+    if (!vpsPort){ showToast('Please enter a VPS port','error'); return; }
+    try {
+        const r=await fetch('/ports/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({vps_id:vpsId,vps_port:parseInt(vpsPort),protocol,description})});
+        const d=await r.json();
+        if(d.success){ showToast('Port forward added','success'); hideModal('addPortModal'); setTimeout(()=>location.reload(),1000); }
+        else showToast(d.error||'Failed','error');
+    } catch(e){ showToast('Failed: '+e.message,'error'); }
+}
+
+async function removePort(forwardId) {
+    if (!confirm('Remove this port forward?')) return;
+    try {
+        const r=await fetch(`/ports/remove/${forwardId}`,{method:'POST',headers:{'Content-Type':'application/json'}});
+        const d=await r.json();
+        if(d.success){ showToast('Port removed','success'); setTimeout(()=>location.reload(),1000); }
+        else showToast(d.error||'Failed','error');
+    } catch(e){ showToast('Failed: '+e.message,'error'); }
+}
+
+// ── Reinstall ─────────────────────────────────────────────────────────────────
+async function reinstallVPS() {
+    const osVersionSelect = document.getElementById('osVersion');
+    if (!osVersionSelect){ showToast('OS selector not found','error'); return; }
+    const osVersion = osVersionSelect.value, osText = osVersionSelect.selectedOptions[0]?.text || osVersion;
+    if (!osVersion){ showToast('Please select an OS','warning'); return; }
+
+    function showReinstallConfirmation(osText){
+        return new Promise(resolve=>{
+            const m=document.createElement('div');
+            m.className='modal show'; m.id='confirmReinstallModal';
+            m.style.cssText='display:flex;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);justify-content:center;align-items:center;z-index:9999;';
+            m.innerHTML=`<div class="modal-content" style="max-width:500px;background:white;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.3);">
+                <div style="text-align:center;padding:2rem;">
+                    <div style="font-size:3rem;color:#ff6b6b;margin-bottom:1rem;"><i class="fas fa-exclamation-triangle"></i></div>
+                    <h3 style="margin-bottom:1rem;color:#c92a2a;">Confirm Reinstallation</h3>
+                    <p style="margin-bottom:1.5rem;color:#666;">Reinstalling with <strong>${osText}</strong>.<br><strong style="color:#c92a2a;">This will permanently delete ALL data!</strong></p>
+                    <div style="margin-bottom:1.5rem;text-align:left;background:#ffe0e0;border-left:4px solid #c92a2a;padding:1rem;border-radius:4px;">
+                        <i class="fas fa-exclamation-triangle" style="color:#c92a2a;"></i>
+                        <ul style="margin:.5rem 0 0;padding-left:1rem;color:#7a1f1f;"><li>All files and data will be lost</li><li>All installed software removed</li><li>VPS reset to fresh installation</li></ul>
+                    </div>
+                    <div style="display:flex;gap:1rem;justify-content:center;">
+                        <button id="cancelReinstall" style="padding:.5rem 1.5rem;border:1px solid #ccc;background:#f5f5f5;color:#333;border-radius:4px;cursor:pointer;">Cancel</button>
+                        <button id="confirmReinstall" style="padding:.5rem 1.5rem;background:#c92a2a;color:white;border:none;border-radius:4px;cursor:pointer;"><i class="fas fa-redo-alt"></i> Yes, Reinstall</button>
+                    </div>
+                </div></div>`;
+            document.body.appendChild(m);
+            document.getElementById('cancelReinstall').addEventListener('click',()=>{ m.remove(); resolve(false); });
+            document.getElementById('confirmReinstall').addEventListener('click',()=>{ m.remove(); resolve(true); });
+        });
+    }
+
+    const confirmed = await showReinstallConfirmation(osText);
+    if (!confirmed) return;
+    hideModal('reinstallModal');
+    showToast(`Starting reinstallation with ${osText}...`,'info');
+    try {
+        const r=await fetch(`/vps/${vpsId}/reinstall`,{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify({os_version:osVersion})});
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d=await r.json();
+        if(d.success){ showToast('Reinstallation started! Redirecting...','success'); setTimeout(()=>window.location.href=d.redirect||`/vps/${vpsId}/reinstalling`,1000); }
+        else showToast(d.error||d.message||'Failed','error');
+    } catch(e){ showToast('Failed: '+e.message,'error'); }
+}
+
+// ── Rename ────────────────────────────────────────────────────────────────────
+async function renameVPS() {
+    const h=document.getElementById('newHostname').value.trim();
+    if(!h){ showToast('Please enter a hostname','error'); return; }
+    try {
+        const r=await fetch(`/vps/${vpsId}/rename`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hostname:h})});
+        const d=await r.json();
+        if(d.success){ showToast('Renamed successfully','success'); hideModal('renameModal'); setTimeout(()=>location.reload(),1000); }
+        else showToast(d.error||'Failed','error');
+    } catch(e){ showToast('Failed: '+e.message,'error'); }
+}
+
+// ── Password Management ───────────────────────────────────────────────────────
+let currentPassword='', passwordVisible=false;
+
+document.addEventListener('DOMContentLoaded', function(){
+    loadCurrentPassword();
+    {% if stats.status == 'running' %}
+    if(document.getElementById('liveCpuValue')){ setTimeout(updateLiveMetrics,3000); window.metricsInterval=setInterval(updateLiveMetrics,10000); }
+    {% endif %}
+});
+
+async function loadCurrentPassword(){
+    try {
+        const r=await fetch(`/vps/${vpsId}/password`);
+        if(!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d=await r.json();
+        if(d.success){
+            currentPassword=d.password||'root';
+            document.getElementById('currentPasswordDisplay').value='••••••••••••';
+            const s=document.getElementById('passwordSource');
+            if(s){ let t=`Source: ${d.source||'database'}`; if(d.container_status) t+=` | VPS Status: ${d.container_status}`; s.innerHTML=`<i class="fas fa-info-circle"></i> ${t}`; }
+        } else {
+            document.getElementById('currentPasswordDisplay').value='Error loading';
+            const s=document.getElementById('passwordSource');
+            if(s){ s.innerHTML=`<i class="fas fa-exclamation-triangle"></i> ${d.error||'Failed to load'}`; s.style.color='var(--accent-danger)'; }
+        }
+    } catch(e){
+        document.getElementById('currentPasswordDisplay').value='Error loading';
+        const s=document.getElementById('passwordSource');
+        if(s){ s.innerHTML=`<i class="fas fa-exclamation-triangle"></i> Failed to load password`; s.style.color='var(--accent-danger)'; }
+    }
+}
+
+async function refreshPassword(){
+    const btn=document.querySelector('button[onclick="refreshPassword()"]'), orig=btn.innerHTML;
+    btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin"></i>';
+    try {
+        const r=await fetch(`/vps/${vpsId}/password/refresh`,{method:'POST',headers:{'Content-Type':'application/json'}});
+        if(!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d=await r.json();
+        if(d.success){
+            currentPassword=d.password||'root';
+            document.getElementById('currentPasswordDisplay').value=passwordVisible?currentPassword:'••••••••••••';
+            const s=document.getElementById('passwordSource');
+            if(s){ let t=`Source: ${d.source||'database'}`; if(d.container_status) t+=` | VPS Status: ${d.container_status}`; s.innerHTML=`<i class="fas fa-sync-alt"></i> ${t} (refreshed)`; s.style.color='var(--text-secondary)'; }
+            showToast(d.note||'Password refreshed','success');
+        } else showToast(d.error||'Failed','error');
+    } catch(e){ showToast('Failed. Please try again.','error'); }
+    finally { btn.disabled=false; btn.innerHTML=orig; }
+}
+
+function togglePasswordVisibility(){
+    const input=document.getElementById('currentPasswordDisplay'), icon=document.getElementById('passwordToggleIcon');
+    if(!currentPassword){ showToast('Password not loaded yet','warning'); return; }
+    passwordVisible=!passwordVisible;
+    if(passwordVisible){ input.type='text'; input.value=currentPassword; icon.className='fas fa-eye-slash'; }
+    else { input.type='password'; input.value='••••••••••••'; icon.className='fas fa-eye'; }
+}
+
+function copyPassword(){
+    if(!currentPassword){ showToast('No password to copy','warning'); return; }
+    navigator.clipboard.writeText(currentPassword).then(()=>showToast('Password copied','success')).catch(()=>showToast('Failed to copy','danger'));
+}
+
+async function changeVPSPassword(event){
+    event.preventDefault();
+    const np=document.getElementById('newPassword').value, cp=document.getElementById('confirmPassword').value, btn=document.getElementById('changePasswordBtn');
+    if(np!==cp){ showToast('Passwords do not match','warning'); return; }
+    if(np.length<8){ showToast('Password must be at least 8 characters','warning'); return; }
+    if(np.length>128){ showToast('Password must be less than 128 characters','warning'); return; }
+    const strength=getPasswordStrength(np);
+    if(strength.score<2&&!confirm('This password is weak. Continue?')) return;
+    btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Changing...';
+    try {
+        const r=await fetch(`/vps/${vpsId}/password/change`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:np})});
+        let d; try{ d=await r.json(); }catch(_){ d={success:false,error:`Server error (HTTP ${r.status})`}; }
+        if(d.success){
+            currentPassword=np;
+            document.getElementById('currentPasswordDisplay').value=passwordVisible?currentPassword:'••••••••••••';
+            document.getElementById('newPassword').value=''; document.getElementById('confirmPassword').value='';
+            document.getElementById('passwordStrength').style.display='none'; document.getElementById('passwordMatch').style.display='none';
+            let msg=d.message||'Password changed successfully';
+            if(!d.changed_in_container) msg+=' (VPS was not running — password will apply on start)';
+            showToast(msg,'success');
+            const s=document.getElementById('passwordSource');
+            if(s){ s.innerHTML=`<i class="fas fa-check-circle"></i> Updated | VPS Status: ${d.container_status||'unknown'}`; s.style.color='var(--accent-success)'; }
+        } else showToast(d.error||'Failed','error');
+    } catch(e){ showToast('Failed. Please try again.','error'); }
+    finally { btn.disabled=false; btn.innerHTML='<i class="fas fa-save"></i> Change Password'; }
+}
+
+async function generatePassword(){
+    try {
+        const r=await fetch(`/vps/${vpsId}/password/generate`,{method:'POST',headers:{'Content-Type':'application/json'}});
+        if(!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d=await r.json();
+        if(d.success){ document.getElementById('newPassword').value=d.password; document.getElementById('confirmPassword').value=d.password; checkPasswordStrength(); checkPasswordMatch(); showToast(`Generated (${d.length} chars)`,'success'); }
+        else showToast(d.error||'Failed','error');
+    } catch(e){ showToast('Failed to generate','error'); }
+}
+
+function checkPasswordStrength(){
+    const p=document.getElementById('newPassword').value, sc=document.getElementById('passwordStrength'), sp=document.getElementById('strengthProgress'), st=document.getElementById('strengthText');
+    if(!p){ sc.style.display='none'; return; }
+    const s=getPasswordStrength(p); sc.style.display='block'; sp.className='strength-progress '+s.level; st.className='strength-text '+s.level; st.innerHTML=`<i class="fas ${s.icon}"></i> ${s.text}`;
+}
+
+function getPasswordStrength(p){
+    let score=0;
+    if(p.length>=8) score++; if(p.length>=12) score++;
+    if(/[a-z]/.test(p)) score++; if(/[A-Z]/.test(p)) score++; if(/[0-9]/.test(p)) score++; if(/[^A-Za-z0-9]/.test(p)) score++;
+    if(/(.)\1{2,}/.test(p)) score--; if(/123|abc|qwe/i.test(p)) score--;
+    if(['password','12345678','qwerty123','admin123','root1234'].includes(p.toLowerCase())) score=0;
+    if(score<=1) return{score,level:'weak',  text:'Weak — Add more variety',  icon:'fa-times-circle'};
+    if(score<=3) return{score,level:'fair',  text:'Fair — Could be stronger', icon:'fa-exclamation-circle'};
+    if(score<=5) return{score,level:'good',  text:'Good — Well balanced',     icon:'fa-check-circle'};
+    return          {score,level:'strong',text:'Strong — Excellent security',icon:'fa-shield-alt'};
+}
+
+function checkPasswordMatch(){
+    const np=document.getElementById('newPassword').value, cp=document.getElementById('confirmPassword').value, mc=document.getElementById('passwordMatch'), mt=document.getElementById('matchText');
+    if(!cp){ mc.style.display='none'; return; }
+    mc.style.display='block';
+    if(np===cp){ mt.className='match-text match'; mt.innerHTML='<i class="fas fa-check-circle"></i> Passwords match'; }
+    else { mt.className='match-text no-match'; mt.innerHTML='<i class="fas fa-times-circle"></i> Passwords do not match'; }
+}
+
+// ── Admin actions ─────────────────────────────────────────────────────────────
+async function deleteVPS(){
+    if(!confirm('Delete this VPS? This cannot be undone!')) return;
+    if(!confirm('All data will be permanently deleted. Are you absolutely sure?')) return;
+    try {
+        const r=await fetch(`/admin/vps/${vpsId}/delete`,{method:'POST',headers:{'Content-Type':'application/json'}});
+        const d=await r.json();
+        if(d.success){ showToast('VPS deleted','success'); setTimeout(()=>window.location.href='/vps',2000); }
+        else showToast(d.error||'Failed','error');
+    } catch(e){ showToast('Failed: '+e.message,'error'); }
+}
+
+async function suspendVPS(){
+    if(!confirm('Suspend this VPS?')) return;
+    try {
+        const r=await fetch(`/admin/vps/${vpsId}/suspend`,{method:'POST',headers:{'Content-Type':'application/json'}});
+        const d=await r.json();
+        if(d.success){ showToast('VPS suspended','success'); setTimeout(()=>location.reload(),1000); }
+        else showToast(d.error||'Failed','error');
+    } catch(e){ showToast('Failed: '+e.message,'error'); }
+}
+
+// ── Charts ────────────────────────────────────────────────────────────────────
+function initCharts(){
+    if(typeof Chart==='undefined'){ setTimeout(initCharts,200); return; }
+    if(cpuChart) return;
+    const base={type:'line',options:{responsive:true,maintainAspectRatio:false,interaction:{intersect:false,mode:'index'},plugins:{legend:{display:true,position:'top',labels:{usePointStyle:true,padding:20}},tooltip:{backgroundColor:'rgba(0,0,0,.8)',titleColor:'#fff',bodyColor:'#fff'}},scales:{y:{beginAtZero:true},x:{ticks:{maxTicksLimit:10}}},elements:{point:{radius:3,hoverRadius:6},line:{tension:0.4,borderWidth:2}}}};
+    const pct ={...base.options,scales:{...base.options.scales,y:{...base.options.scales.y,max:100,ticks:{callback:v=>v+'%'}}}};
+    const byt ={...base.options,scales:{...base.options.scales,y:{...base.options.scales.y,ticks:{callback:v=>formatBytes(v)}}}};
+    const mk=(id,datasets,opts)=>{ const ctx=document.getElementById(id); return ctx?new Chart(ctx,{...base,data:{labels:[],datasets},options:opts||base.options}):null; };
+    cpuChart    = mk('cpuChart',    [{label:'CPU %',data:[],borderColor:chartColors.cpu,backgroundColor:chartColors.cpu+'20',fill:true}],pct);
+    ramChart    = mk('ramChart',    [{label:'RAM %',data:[],borderColor:chartColors.ram,backgroundColor:chartColors.ram+'20',fill:true}],pct);
+    networkChart= mk('networkChart',[{label:'RX',data:[],borderColor:chartColors.networkRx,backgroundColor:chartColors.networkRx+'20',fill:true},{label:'TX',data:[],borderColor:chartColors.networkTx,backgroundColor:chartColors.networkTx+'20',fill:true}],byt);
+    diskIOChart = mk('diskIOChart', [{label:'Read',data:[],borderColor:chartColors.diskRead,backgroundColor:chartColors.diskRead+'20',fill:true},{label:'Write',data:[],borderColor:chartColors.diskWrite,backgroundColor:chartColors.diskWrite+'20',fill:true}],byt);
+    loadChart   = mk('loadChart',   [{label:'1m',data:[],borderColor:chartColors.load1,fill:false},{label:'5m',data:[],borderColor:chartColors.load5,fill:false},{label:'15m',data:[],borderColor:chartColors.load15,fill:false}]);
+    processChart= mk('processChart',[{label:'Processes',data:[],borderColor:chartColors.processes,backgroundColor:chartColors.processes+'20',fill:true}]);
+    loadHistoricalData();
+    if(autoRefreshEnabled) startAutoRefresh();
+}
+
+async function loadHistoricalData(){
+    try {
+        const r=await fetch(`/vps/${vpsId}/metrics/history?range=${currentTimeRange}`);
+        const d=await r.json();
+        if(d.success&&d.metrics){ metricsHistory=d.metrics; updateChartsWithHistoricalData(); }
+    } catch(e){ console.error('Historical data failed:',e); }
+}
+
+function updateChartsWithHistoricalData(){
+    const lbl=metricsHistory.map(m=>formatTimestamp(m.timestamp));
+    if(cpuChart)    { cpuChart.data.labels=lbl;    cpuChart.data.datasets[0].data=metricsHistory.map(m=>m.cpu||0);         cpuChart.update('none'); }
+    if(ramChart)    { ramChart.data.labels=lbl;    ramChart.data.datasets[0].data=metricsHistory.map(m=>m.ram||0);         ramChart.update('none'); }
+    if(networkChart){ networkChart.data.labels=lbl; networkChart.data.datasets[0].data=metricsHistory.map(m=>m.network_rx||0); networkChart.data.datasets[1].data=metricsHistory.map(m=>m.network_tx||0); networkChart.update('none'); }
+    if(diskIOChart) { diskIOChart.data.labels=lbl;  diskIOChart.data.datasets[0].data=metricsHistory.map(m=>m.disk_read||0);  diskIOChart.data.datasets[1].data=metricsHistory.map(m=>m.disk_write||0); diskIOChart.update('none'); }
+    if(loadChart)   { loadChart.data.labels=lbl;   loadChart.data.datasets[0].data=metricsHistory.map(m=>m.load_1min||0);  loadChart.data.datasets[1].data=metricsHistory.map(m=>m.load_5min||0); loadChart.data.datasets[2].data=metricsHistory.map(m=>m.load_15min||0); loadChart.update('none'); }
+    if(processChart){ processChart.data.labels=lbl; processChart.data.datasets[0].data=metricsHistory.map(m=>m.processes||0); processChart.update('none'); }
+}
+
+let metricsErrorCount=0;
+async function updateLiveMetrics(){
+    try {
+        const r=await fetch(`/vps/${vpsId}/metrics/live`,{signal:AbortSignal.timeout(20000)});
+        if(!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d=await r.json();
+        metricsErrorCount=0;
+        if(d.success&&d.stats){ updateLiveStatCards(d.stats); if(previousMetrics) updateTrends(d.stats,previousMetrics); previousMetrics=d.stats; updateResourceCards(d.stats); }
+    } catch(e){
+        metricsErrorCount++;
+        if(metricsErrorCount>=3){ showToast('Live metrics temporarily unavailable','warning'); if(window.metricsInterval){ clearInterval(window.metricsInterval); window.metricsInterval=setInterval(updateLiveMetrics,25000); } }
+    }
+}
+
+function updateLiveStatCards(stats){
+    const bad=['timeout','error','unknown','server_error','circuit_open','connection_error','timeout_cached','connection_error_cached','circuit_open_cached'].includes(stats.status);
+    const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+    set('liveCpuValue', bad?'N/A':`${(stats.cpu||0).toFixed(1)}%`);
+    set('liveRamValue', bad?'N/A':`${(stats.ram?.pct||0).toFixed(1)}%`);
+    set('liveDiskValue',bad?'N/A':(stats.disk?.use_percent||'0%'));
+    set('networkRx',    bad?'N/A':(stats.network?.rx||'0 B'));
+    set('networkTx',    bad?'N/A':(stats.network?.tx||'0 B'));
+    set('liveProcessValue',bad?'N/A':(stats.processes||0));
+    set('load1m', bad?'N/A':(stats.load_average?.['1min']||0).toFixed(2));
+    set('load5m', bad?'N/A':(stats.load_average?.['5min']||0).toFixed(2));
+    const cm=document.getElementById('connectionStatus'); if(cm) cm.style.display=bad?'block':'none';
+}
+
+function updateTrends(cur,prev){ updateTrendEl('cpuTrend',cur.cpu,prev.cpu,'%'); updateTrendEl('ramTrend',cur.ram?.pct,prev.ram?.pct,'%'); updateTrendEl('processTrend',cur.processes,prev.processes,''); }
+function updateTrendEl(id,cur,prev,unit){
+    const el=document.getElementById(id); if(!el||cur===undefined||prev===undefined) return;
+    const diff=cur-prev, ic=el.querySelector('i'), sp=el.querySelector('span');
+    el.className='perf-stat-trend';
+    if(Math.abs(diff)<0.1){ el.classList.add('stable'); ic.className='fas fa-minus'; sp.textContent='Stable'; }
+    else if(diff>0){ el.classList.add('up'); ic.className='fas fa-arrow-up'; sp.textContent=`+${diff.toFixed(1)}${unit}`; }
+    else { el.classList.add('down'); ic.className='fas fa-arrow-down'; sp.textContent=`${diff.toFixed(1)}${unit}`; }
+}
+
+function formatTimestamp(ts){ return new Date(ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); }
+function formatBytes(b){ if(!b) return '0 B'; const s=['B','KB','MB','GB','TB'],i=Math.floor(Math.log(b)/Math.log(1024)); return `${(b/Math.pow(1024,i)).toFixed(1)} ${s[i]}`; }
+function changeTimeRange(){ currentTimeRange=document.getElementById('timeRange').value; loadHistoricalData(); }
+function toggleAutoRefresh(){ autoRefreshEnabled=document.getElementById('autoRefresh').checked; autoRefreshEnabled?startAutoRefresh():stopAutoRefresh(); }
+function startAutoRefresh(){ stopAutoRefresh(); updateLiveMetrics(); const iv={'1m':1000,'5m':2000,'10m':3000,'30m':5000,'1h':10000,'6h':30000,'24h':60000}; autoRefreshInterval=setInterval(()=>{ updateLiveMetrics(); if(Math.random()<0.1) loadHistoricalData(); },iv[currentTimeRange]||10000); }
+function stopAutoRefresh(){ if(autoRefreshInterval){ clearInterval(autoRefreshInterval); autoRefreshInterval=null; } }
+function refreshCharts(){ loadHistoricalData(); updateLiveMetrics(); showToast('Charts refreshed','success'); }
+
+function updateResourceCards(stats){
+    try {
+        const cpu=parseFloat(stats.cpu||0);
+        document.querySelectorAll(`.vps-cpu[data-id="${vpsId}"]`).forEach(el=>el.textContent=cpu.toFixed(1)+'%');
+        const cp=document.querySelector('.cpu-progress'); if(cp) cp.style.width=Math.min(cpu,100)+'%';
+        const ram=stats.ram||{}, rp=parseFloat(ram.pct||0), ru=parseInt(ram.used||0), rt=parseInt(ram.total||0);
+        document.querySelectorAll(`.vps-ram-pct[data-id="${vpsId}"]`).forEach(el=>el.textContent=rp.toFixed(1)+'%');
+        document.querySelectorAll(`.vps-ram-used[data-id="${vpsId}"]`).forEach(el=>el.textContent=`${ru}MB / ${rt}MB`);
+        const rpr=document.querySelector('.ram-progress'); if(rpr) rpr.style.width=Math.min(rp,100)+'%';
+        const dk=stats.disk||{};
+        const dp=dk.use_percent||((dk.pct!==undefined&&dk.pct!==null)?(Number(dk.pct).toFixed(0)+'%'):'N/A');
+        document.querySelectorAll(`.vps-disk-d[data-id="${vpsId}"]`).forEach(el=>{ if(dk.used||dk.size||dk.total) el.textContent=(dk.used||'0')+' / '+(dk.size||dk.total); });
+        document.querySelectorAll(`.vps-disk-pct2[data-id="${vpsId}"]`).forEach(el=>{ if(dp!=='N/A') el.textContent=dp+' Used'; });
+        document.querySelectorAll(`.vps-disk[data-id="${vpsId}"]`).forEach(el=>el.textContent=dp);
+        const dpr=document.querySelector('.disk-progress');
+        if(dpr&&dp!=='N/A'){ const n=parseFloat(dp.toString().replace('%','')); if(!isNaN(n)) dpr.style.width=Math.min(n,100)+'%'; }
+        const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+        set('liveCpuValue',cpu.toFixed(1)+'%'); set('liveRamValue',rp.toFixed(1)+'%'); set('liveDiskValue',dp);
+        set('networkRx',(stats.network||{}).rx||'0 B'); set('networkTx',(stats.network||{}).tx||'0 B');
+        set('liveProcessValue',stats.processes||0);
+        const la=stats.load_average||{}; set('load1m',(la['1min']||0).toFixed(2)); set('load5m',(la['5min']||0).toFixed(2));
+    } catch(e){ console.error('updateResourceCards error:',e); }
+}
+
+{% if stats.status == 'running' %}
+let statsUpdateInterval, consecutiveErrors=0;
+function updateStatsWithRetry(){
+    fetch(`/vps/${vpsId}/stats`,{signal:AbortSignal.timeout(10000)})
+    .then(r=>{ if(!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    .then(d=>{ consecutiveErrors=0; if(d.success&&d.stats) updateResourceCards(d.stats); if(d.stats?.status==='running') updateBandwidthUsage(); })
+    .catch(()=>{ consecutiveErrors++; if(consecutiveErrors>=3){ clearInterval(statsUpdateInterval); statsUpdateInterval=setInterval(updateStatsWithRetry,60000); showToast('Connection issues — cached data shown','warning'); } });
+}
+function updateBandwidthUsage(){
+    const bwq={{ bw_quota }}; if(bwq<=0) return;
+    fetch(`/vps/${vpsId}/bandwidth-usage`,{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).then(d=>{ if(d.success&&d.usage) updateBandwidthDisplay(d.usage); }).catch(e=>console.warn('BW update failed:',e.message));
+}
+function updateBandwidthDisplay(u){
+    const hdr=document.querySelector('.bandwidth-usage-header'); if(hdr) hdr.innerHTML=`<i class="fas fa-chart-line" style="color:var(--accent-warning);"></i> ${u.total_gb.toFixed(2)} GB Used`;
+}
+function startStatsUpdates(){ if(statsUpdateInterval) clearInterval(statsUpdateInterval); /* first load is done by loadLiveDetails() */ if('{{ stats.status }}'==='running') updateBandwidthUsage(); const remote={{ 'true' if node and not node.get('is_local', True) else 'false' }}, st='{{ stats.status }}'; const iv=st==='running'?(remote?12000:8000):(remote?30000:20000); statsUpdateInterval=setInterval(updateStatsWithRetry,iv); }
+function stopStatsUpdates(){ if(statsUpdateInterval){ clearInterval(statsUpdateInterval); statsUpdateInterval=null; } }
+startStatsUpdates();
+{% endif %}
+
+window.onclick = e=>{ if(e.target.classList.contains('modal')) e.target.classList.remove('show'); };
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') document.querySelectorAll('.modal.show').forEach(m=>m.classList.remove('show')); });
+window.addEventListener('beforeunload',()=>{
+    stopAutoRefresh();
+    {% if stats.status == 'running' %}
+    stopStatsUpdates();
+    if(window.metricsInterval){ clearInterval(window.metricsInterval); window.metricsInterval=null; }
+    {% endif %}
+});
+</script>
+{% endblock %}

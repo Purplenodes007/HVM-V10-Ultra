@@ -1,0 +1,743 @@
+{% extends "base.html" %}
+
+{% block title %}Manage VPS - {{ panel_name }}{% endblock %}
+
+{% block header_title %}VPS Management{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">VPS</span>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    .av {
+        --c-running: 16, 185, 129;
+        --c-stopped: 148, 163, 184;
+        --c-suspended: 244, 63, 94;
+        --c-installing: 59, 130, 246;
+        --c-transferring: 168, 85, 247;
+        --c-warn: 245, 158, 11;
+    }
+    @media (prefers-reduced-motion: reduce) { .av *, .av-dlg * { animation: none !important; transition: none !important; } }
+
+    /* ───────── Hero ───────── */
+    .av-hero {
+        position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap;
+        padding: 2rem; margin-bottom: 1.4rem; border-radius: 24px; color: #fff;
+        background:
+            radial-gradient(520px 200px at 92% -20%, rgba(255,255,255,.26), transparent 60%),
+            radial-gradient(420px 220px at 6% 130%, rgba(236,72,153,.30), transparent 60%),
+            var(--accent-gradient);
+        box-shadow: 0 28px 55px -26px rgba(var(--accent-primary-rgb), .85);
+    }
+    .av-hero-left { position: relative; z-index: 1; display: flex; align-items: center; gap: 1.1rem; min-width: 0; }
+    .av-hero-ic { width: 64px; height: 64px; flex-shrink: 0; display: grid; place-items: center; font-size: 1.7rem; border-radius: 20px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.38); }
+    .av-hero h1 { font-size: 1.7rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; margin-bottom: .3rem; }
+    .av-hero p { opacity: .92; font-size: .95rem; }
+    .av-hero-actions { position: relative; z-index: 1; display: flex; gap: .6rem; flex-wrap: wrap; }
+    .av-hbtn {
+        display: inline-flex; align-items: center; gap: .5rem; padding: .75rem 1.3rem; border-radius: 13px; font-family: inherit; font-size: .9rem; font-weight: 700;
+        color: #fff; text-decoration: none; cursor: pointer; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.38);
+        transition: transform .15s var(--ease), background-color .2s ease, box-shadow .2s;
+    }
+    .av-hbtn:hover { background: rgba(255,255,255,.28); transform: translateY(-2px); color: #fff; }
+    .av-hbtn.solid { background: #fff; color: var(--accent-primary-hover); border-color: transparent; box-shadow: 0 12px 26px -10px rgba(0,0,0,.45); }
+    .av-hbtn.solid:hover { background: #fff; color: #4338ca; box-shadow: 0 16px 30px -10px rgba(0,0,0,.55); }
+
+    /* ───────── Stats ───────── */
+    .av-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.4rem; }
+    .av-stat {
+        position: relative; overflow: hidden; display: flex; align-items: center; gap: .9rem; padding: 1.05rem 1.15rem; border-radius: 18px;
+        background: var(--card-bg); border: 1px solid var(--card-border); transition: transform .25s var(--ease), box-shadow .25s ease;
+    }
+    .av-stat:hover { transform: translateY(-3px); box-shadow: 0 18px 34px -22px rgba(0,0,0,.65); }
+    .av-stat::after { content: ''; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--bar); opacity: .85; }
+    .av-stat-ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #fff; font-size: 1rem; flex-shrink: 0; background: var(--bar); box-shadow: 0 10px 20px -10px rgba(0,0,0,.55); }
+    .av-stat b { display: block; font-size: 1.55rem; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .av-stat span { font-size: .7rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); }
+
+    /* ───────── Filters ───────── */
+    .av-filters { padding: 1rem; margin-bottom: 1.1rem; border-radius: 20px; background: var(--card-bg); border: 1px solid var(--card-border); }
+    .av-filter-grid { display: grid; grid-template-columns: 2fr 1.2fr 1.2fr auto; gap: .8rem; align-items: end; }
+    .av-field label { display: block; margin-bottom: .4rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+    .av-input { position: relative; }
+    .av-input > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: .85rem; pointer-events: none; }
+    .av-input input, .av-select {
+        width: 100%; padding: .75rem 1rem; border-radius: 13px; font-family: inherit; font-size: .9rem; outline: none;
+        border: 1px solid var(--input-border); background: var(--bg-tertiary); color: var(--text-primary); transition: border-color .15s, box-shadow .15s;
+    }
+    .av-input input { padding-left: 2.4rem; }
+    .av-input input:focus, .av-select:focus { border-color: var(--accent-primary); box-shadow: 0 0 0 4px rgba(var(--accent-primary-rgb), .2); }
+    .av-go { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .78rem 1.5rem; border-radius: 13px; border: 0; cursor: pointer; font-family: inherit; font-size: .9rem; font-weight: 700; color: #fff; background: var(--accent-gradient); transition: transform .15s, box-shadow .2s; }
+    .av-go:hover { transform: translateY(-2px); box-shadow: 0 14px 26px -12px rgba(var(--accent-primary-rgb), .9); }
+    .av-clear { display: inline-flex; align-items: center; gap: .45rem; margin-top: .8rem; padding: .4rem .9rem; border-radius: 999px; font-size: .78rem; font-weight: 600; text-decoration: none; color: var(--text-muted); border: 1px solid var(--border-color); transition: all .15s; }
+    .av-clear:hover { color: var(--text-primary); border-color: var(--accent-primary); }
+
+    /* ───────── Table ───────── */
+    .av-card { overflow: hidden; border-radius: 22px; background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: var(--card-shadow); }
+    .av-card-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.1rem 1.4rem; border-bottom: 1px solid var(--border-color); }
+    .av-card-head h2 { font-size: 1.05rem; font-weight: 750; display: flex; align-items: center; gap: .6rem; }
+    .av-count { padding: .15rem .65rem; border-radius: 999px; font-size: .74rem; font-weight: 700; color: var(--accent-primary); background: rgba(var(--accent-primary-rgb), .14); }
+    .av-scroll { overflow-x: auto; }
+    .av-table { width: 100%; min-width: 1100px; border-collapse: separate; border-spacing: 0; }
+    .av-table thead th {
+        position: sticky; top: 0; z-index: 2; padding: .85rem 1rem; text-align: left; white-space: nowrap;
+        font-size: .68rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted);
+        background: var(--bg-tertiary); border-bottom: 1px solid var(--border-color);
+    }
+    .av-table tbody td { padding: 1rem; vertical-align: middle; border-bottom: 1px solid var(--border-color); font-size: .88rem; }
+    .av-table tbody tr { transition: background-color .15s ease; }
+    .av-table tbody tr:hover { background: var(--hover-bg); }
+    .av-table tbody tr:last-child td { border-bottom: 0; }
+    .av-row-suspended { background: linear-gradient(90deg, rgba(var(--c-suspended), .08), transparent 60%); }
+    .av-row-suspended .av-vps-ic { filter: grayscale(.6); }
+
+    .av-vps { display: flex; align-items: center; gap: .75rem; min-width: 200px; }
+    .av-vps-ic { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; color: #fff; font-size: .95rem; background: var(--accent-gradient); box-shadow: 0 8px 16px -8px rgba(var(--accent-primary-rgb), .9); }
+    .av-vps-name { font-weight: 700; display: flex; align-items: center; gap: .45rem; }
+    .av-vps-sub { font-family: ui-monospace, Menlo, monospace; font-size: .7rem; color: var(--text-muted); margin-top: .1rem; }
+    .av-star { color: #fbbf24; font-size: .8rem; }
+
+    .av-owner { display: flex; align-items: center; gap: .55rem; }
+    .av-avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 800; color: #fff; background: linear-gradient(135deg, #38bdf8, var(--accent-primary)); flex-shrink: 0; }
+    .av-node { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .7rem; border-radius: 999px; font-size: .74rem; font-weight: 650; color: var(--accent-primary); background: rgba(var(--accent-primary-rgb), .12); }
+
+    .av-status { --sc: var(--c-stopped); display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .8rem; border-radius: 999px; font-size: .75rem; font-weight: 700; color: rgb(var(--sc)); background: rgba(var(--sc), .13); border: 1px solid rgba(var(--sc), .32); }
+    .av-status.running { --sc: var(--c-running); } .av-status.suspended { --sc: var(--c-suspended); }
+    .av-status.installing { --sc: var(--c-installing); } .av-status.transferring { --sc: var(--c-transferring); }
+    .av-status .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .av-status.running .dot, .av-status.installing .dot, .av-status.transferring .dot { animation: avPulse 2s ease-in-out infinite; }
+    @keyframes avPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(var(--sc), .6); } 50% { box-shadow: 0 0 0 6px transparent; } }
+
+    .av-chips { display: flex; gap: .3rem; flex-wrap: wrap; }
+    .av-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .55rem; border-radius: 8px; font-size: .72rem; font-weight: 650; color: var(--text-secondary); background: var(--bg-tertiary); border: 1px solid var(--border-color); }
+    .av-chip i { font-size: .65rem; color: var(--accent-primary); }
+    .av-live { display: none; margin-top: .55rem; min-width: 150px; }
+    .av-live.show { display: block; }
+    .av-meter { display: flex; align-items: center; gap: .5rem; font-size: .68rem; color: var(--text-muted); }
+    .av-meter + .av-meter { margin-top: .3rem; }
+    .av-meter span:first-child { width: 28px; font-weight: 700; }
+    .av-meter .bar { flex: 1; height: 5px; border-radius: 5px; background: rgba(148,163,184,.2); overflow: hidden; }
+    .av-meter .bar i { display: block; height: 100%; width: 0; border-radius: 5px; transition: width .6s ease, background-color .3s; background: rgb(var(--c-running)); }
+    .av-meter .bar i.warn { background: rgb(var(--c-warn)); } .av-meter .bar i.bad { background: rgb(var(--c-suspended)); }
+    .av-meter .val { width: 40px; text-align: right; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+    .av-exp { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
+    .av-pill { --pc: 148, 163, 184; display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .7rem; border-radius: 999px; font-size: .74rem; font-weight: 700; color: rgb(var(--pc)); background: rgba(var(--pc), .14); border: 1px solid rgba(var(--pc), .3); }
+    .av-pill.danger { --pc: 244, 63, 94; } .av-pill.warning { --pc: 245, 158, 11; } .av-pill.info { --pc: 99, 102, 241; } .av-pill.success { --pc: 16, 185, 129; }
+    .av-exp small { font-size: .7rem; color: var(--text-muted); }
+    .av-mini { display: inline-flex; align-items: center; gap: .35rem; padding: .22rem .65rem; border-radius: 8px; font-family: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; color: var(--text-secondary); background: transparent; border: 1px solid var(--border-color); transition: all .15s; }
+    .av-mini:hover { color: #fff; background: rgb(var(--c-running)); border-color: transparent; }
+    .av-mini.neutral:hover { background: var(--accent-primary); }
+
+    .av-ip { display: inline-flex; align-items: center; gap: .4rem; }
+    .av-ip code { padding: .2rem .55rem; border-radius: 8px; font-size: .78rem; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); }
+    .av-copy { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; border: 0; cursor: pointer; color: var(--text-muted); background: none; transition: background-color .15s, color .15s; }
+    .av-copy:hover { background: var(--hover-bg); color: var(--accent-primary); }
+    .av-alias { font-size: .65rem; font-weight: 700; padding: .1rem .4rem; border-radius: 6px; color: var(--accent-primary); background: rgba(var(--accent-primary-rgb), .14); }
+    .av-muted { color: var(--text-muted); font-size: .82rem; white-space: nowrap; }
+
+    .av-actions { display: flex; gap: .35rem; }
+    .av-act {
+        width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; text-decoration: none; cursor: pointer; font-size: .85rem;
+        color: var(--text-secondary); background: var(--bg-tertiary); border: 1px solid var(--border-color); transition: transform .15s, background-color .2s, color .2s, border-color .2s;
+    }
+    .av-act:hover { transform: translateY(-2px); color: #fff; background: var(--accent-primary); border-color: transparent; }
+    .av-act.ok:hover { background: rgb(var(--c-running)); } .av-act.warn:hover { background: rgb(var(--c-warn)); } .av-act.bad:hover { background: rgb(var(--c-suspended)); }
+
+    .av-empty { text-align: center; padding: 4rem 2rem; }
+    .av-empty-ic { width: 100px; height: 100px; margin: 0 auto 1.5rem; display: grid; place-items: center; border-radius: 50%; font-size: 2.6rem; color: var(--accent-primary); background: rgba(var(--accent-primary-rgb), .1); }
+    .av-empty h3 { font-size: 1.35rem; font-weight: 800; margin-bottom: .4rem; }
+    .av-empty p { color: var(--text-muted); }
+
+    /* ───────── Pagination ───────── */
+    .av-pager { display: flex; justify-content: center; align-items: center; gap: .4rem; padding: 1.3rem 1rem; flex-wrap: wrap; border-top: 1px solid var(--border-color); }
+    .av-page { min-width: 40px; height: 40px; padding: 0 .8rem; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border-radius: 11px; font-weight: 700; font-size: .85rem; text-decoration: none; color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--border-color); transition: all .2s var(--ease); }
+    .av-page:hover { background: var(--accent-primary); border-color: var(--accent-primary); color: #fff; transform: translateY(-2px); }
+    .av-page.active { background: var(--accent-gradient); border-color: transparent; color: #fff; pointer-events: none; box-shadow: 0 10px 20px -10px rgba(var(--accent-primary-rgb), .9); }
+    .av-page.gap { background: none; border: 0; pointer-events: none; color: var(--text-muted); min-width: 20px; padding: 0; }
+
+    /* ───────── Dialogs ───────── */
+    .av-dlg { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(2,6,23,.65); backdrop-filter: blur(4px); animation: avFade .2s ease; }
+    @keyframes avFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes avRise { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
+    .av-dlg-box { --tc: var(--accent-primary-rgb); width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto; padding: 1.8rem; border-radius: 22px; background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: 0 40px 80px -30px rgba(0,0,0,.85); animation: avRise .3s var(--ease); }
+    .av-dlg-box.wide { max-width: 900px; }
+    .av-dlg-box.danger { --tc: 244, 63, 94; } .av-dlg-box.warning { --tc: 245, 158, 11; } .av-dlg-box.success { --tc: 16, 185, 129; }
+    .av-dlg-ic { width: 52px; height: 52px; margin-bottom: 1rem; display: grid; place-items: center; border-radius: 16px; font-size: 1.3rem; color: #fff; background: linear-gradient(135deg, rgb(var(--tc)), rgba(var(--tc), .65)); box-shadow: 0 12px 24px -10px rgba(var(--tc), .9); }
+    .av-dlg-box h3 { font-size: 1.25rem; font-weight: 800; margin-bottom: .4rem; }
+    .av-dlg-box p { color: var(--text-muted); font-size: .92rem; line-height: 1.55; }
+    .av-dlg-field { margin-top: 1.1rem; }
+    .av-dlg-field label { display: block; margin-bottom: .4rem; font-size: .75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+    .av-dlg-field input { width: 100%; padding: .8rem 1rem; border-radius: 13px; font-family: inherit; font-size: .95rem; outline: none; color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--input-border); transition: border-color .15s, box-shadow .15s; }
+    .av-dlg-field input:focus { border-color: rgb(var(--tc)); box-shadow: 0 0 0 4px rgba(var(--tc), .2); }
+    .av-dlg-quick { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .6rem; }
+    .av-dlg-quick button { padding: .3rem .75rem; border-radius: 999px; font-family: inherit; font-size: .75rem; font-weight: 700; cursor: pointer; color: var(--text-secondary); background: var(--bg-tertiary); border: 1px solid var(--border-color); transition: all .15s; }
+    .av-dlg-quick button:hover { color: #fff; background: rgb(var(--tc)); border-color: transparent; }
+    .av-dlg-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.5rem; }
+    .av-dbtn { display: inline-flex; align-items: center; gap: .45rem; padding: .7rem 1.3rem; border-radius: 12px; font-family: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; color: var(--text-primary); background: transparent; border: 1px solid var(--border-color); transition: transform .15s, background-color .2s, opacity .2s; }
+    .av-dbtn:hover { background: var(--hover-bg); }
+    .av-dbtn.primary { border: 0; color: #fff; background: linear-gradient(135deg, rgb(var(--tc)), rgba(var(--tc), .8)); }
+    .av-dbtn.primary:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+    .av-dbtn:disabled { opacity: .45; cursor: not-allowed; }
+    .av-dlg-table { margin-top: 1rem; max-height: 55vh; overflow: auto; border-radius: 14px; border: 1px solid var(--border-color); }
+    .av-dlg-table table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    .av-dlg-table th { position: sticky; top: 0; padding: .7rem .9rem; text-align: left; font-size: .68rem; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); background: var(--bg-tertiary); }
+    .av-dlg-table td { padding: .8rem .9rem; border-top: 1px solid var(--border-color); vertical-align: middle; }
+    .av-dlg-table tr.expired td { background: rgba(244,63,94,.07); }
+
+    @media (max-width: 992px) { .av-filter-grid { grid-template-columns: 1fr 1fr; } .av-go { width: 100%; } }
+    @media (max-width: 640px) {
+        .av-hero { padding: 1.5rem 1.25rem; } .av-hero h1 { font-size: 1.4rem; } .av-hero-ic { width: 54px; height: 54px; font-size: 1.4rem; }
+        .av-hero-actions { width: 100%; } .av-hbtn { flex: 1; justify-content: center; }
+        .av-filter-grid { grid-template-columns: 1fr; }
+        .av-stats { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    /* ───────── Mobile: table rows become cards ───────── */
+    @media (max-width: 900px) {
+        .av-card { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+        .av-card-head { padding: .25rem .25rem 1rem; border: 0; }
+        .av-scroll { overflow: visible; }
+        .av-table { min-width: 0; display: block; }
+        .av-table thead { display: none; }
+        .av-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
+        .av-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: .1rem .9rem; padding: 1rem; border-radius: 18px;
+            background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: var(--card-shadow); }
+        .av-table tbody tr:hover { background: var(--card-bg); }
+        .av-table tbody td { display: block; padding: .55rem 0; border: 0; min-width: 0; }
+        .av-table tbody td::before { content: attr(data-label); display: block; margin-bottom: .3rem; font-size: .63rem; font-weight: 750;
+            letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+        .av-table tbody td.av-td-vps { grid-column: 1 / -1; padding: 0 0 .7rem; border-bottom: 1px solid var(--border-color); margin-bottom: .3rem; }
+        .av-table tbody td.av-td-vps::before { display: none; }
+        .av-table tbody td.av-td-wide { grid-column: 1 / -1; }
+        .av-table tbody td.av-td-actions { grid-column: 1 / -1; padding-top: .8rem; margin-top: .3rem; border-top: 1px solid var(--border-color); }
+        .av-table tbody td.av-td-actions::before { display: none; }
+        .av-vps { min-width: 0; }
+        .av-vps-name span { word-break: break-word; }
+        .av-vps-sub { word-break: break-all; }
+        .av-exp { flex-direction: row; flex-wrap: wrap; align-items: center; gap: .45rem; }
+        .av-live { min-width: 0; }
+        .av-actions { flex-wrap: wrap; }
+        .av-act { width: auto; min-width: 42px; height: 40px; flex: 1; }
+        .av-ip code { word-break: break-all; }
+        .av-row-suspended { background: linear-gradient(160deg, rgba(var(--c-suspended), .1), var(--card-bg) 55%) !important; }
+        .av-pager { border-top: 0; }
+    }
+    @media (max-width: 420px) {
+        .av-table tbody { grid-template-columns: 1fr; }
+        .av-stats { gap: .6rem; } .av-stat { padding: .85rem; gap: .65rem; } .av-stat b { font-size: 1.25rem; }
+        .av-stat-ic { width: 38px; height: 38px; }
+        .av-dlg-box { padding: 1.3rem; }
+        .av-dlg-actions { flex-direction: column-reverse; } .av-dbtn { width: 100%; justify-content: center; }
+        .av-hero-left { flex-direction: column; align-items: flex-start; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{# ── Page-level stats (computed once) ── #}
+{% set ns = namespace(running=0, stopped=0, susp=0, expiring=0) %}
+{% for v in vps_list %}
+    {% if v.suspended %}{% set ns.susp = ns.susp + 1 %}
+    {% elif v.live_status == 'running' %}{% set ns.running = ns.running + 1 %}
+    {% elif v.live_status not in ['installing', 'transferring'] %}{% set ns.stopped = ns.stopped + 1 %}
+    {% endif %}
+    {% if v.auto_suspend_enabled and v.expires_at %}
+        {% set e = v.expires_at|parse_datetime %}
+        {% if e and ((e - now()).total_seconds() / 86400) <= 7 %}{% set ns.expiring = ns.expiring + 1 %}{% endif %}
+    {% endif %}
+{% endfor %}
+{% set qs = ('&search=' ~ (search_query|urlencode) if search_query else '') ~ ('&node_id=' ~ node_id if node_id else '') ~ ('&status=' ~ (status_filter|urlencode) if status_filter else '') %}
+
+<div class="av">
+
+    <!-- Hero -->
+    <div class="av-hero">
+        <div class="av-hero-left">
+            <div class="av-hero-ic"><i class="fas fa-server"></i></div>
+            <div>
+                <h1>All Virtual Private Servers</h1>
+                <p>Create, monitor, renew and control every VPS from one place.</p>
+            </div>
+        </div>
+        <div class="av-hero-actions">
+            <a href="{{ url_for('admin_vps_expiring') }}?days=7" class="av-hbtn" data-action="expiring"><i class="fas fa-clock"></i> Expiring Soon</a>
+            <a href="{{ url_for('admin_vps_create') }}" class="av-hbtn solid"><i class="fas fa-plus"></i> Create New VPS</a>
+        </div>
+    </div>
+
+    <!-- Stats (this page) -->
+    <div class="av-stats">
+        <div class="av-stat" style="--bar: var(--accent-gradient);"><div class="av-stat-ic"><i class="fas fa-server"></i></div><div><b>{{ vps_list|length }}</b><span>On this page</span></div></div>
+        <div class="av-stat" style="--bar: linear-gradient(135deg,#10b981,#34d399);"><div class="av-stat-ic"><i class="fas fa-play"></i></div><div><b>{{ ns.running }}</b><span>Running</span></div></div>
+        <div class="av-stat" style="--bar: linear-gradient(135deg,#64748b,#475569);"><div class="av-stat-ic"><i class="fas fa-stop"></i></div><div><b>{{ ns.stopped }}</b><span>Stopped</span></div></div>
+        <div class="av-stat" style="--bar: linear-gradient(135deg,#ef4444,#f43f5e);"><div class="av-stat-ic"><i class="fas fa-ban"></i></div><div><b>{{ ns.susp }}</b><span>Suspended</span></div></div>
+        <div class="av-stat" style="--bar: linear-gradient(135deg,#f59e0b,#fb923c);"><div class="av-stat-ic"><i class="fas fa-hourglass-half"></i></div><div><b>{{ ns.expiring }}</b><span>Expiring ≤ 7d</span></div></div>
+    </div>
+
+    <!-- Filters -->
+    <div class="av-filters">
+        <form method="GET" action="{{ url_for('admin_vps') }}">
+            <div class="av-filter-grid">
+                <div class="av-field">
+                    <label for="avSearch">Search</label>
+                    <div class="av-input"><i class="fas fa-search"></i><input type="text" id="avSearch" name="search" placeholder="Name or username..." value="{{ search_query }}"></div>
+                </div>
+                <div class="av-field">
+                    <label for="avNode">Node</label>
+                    <select name="node_id" id="avNode" class="av-select">
+                        <option value="">All Nodes</option>
+                        {% for node in nodes %}
+                        <option value="{{ node.id }}" {% if node_id == node.id %}selected{% endif %}>{{ node.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="av-field">
+                    <label for="avStatus">Status</label>
+                    <select name="status" id="avStatus" class="av-select">
+                        <option value="">All Status</option>
+                        <option value="running" {% if status_filter == 'running' %}selected{% endif %}>Running</option>
+                        <option value="stopped" {% if status_filter == 'stopped' %}selected{% endif %}>Stopped</option>
+                        <option value="suspended" {% if status_filter == 'suspended' %}selected{% endif %}>Suspended</option>
+                    </select>
+                </div>
+                <button type="submit" class="av-go"><i class="fas fa-filter"></i> Filter</button>
+            </div>
+            {% if search_query or node_id or status_filter %}
+            <a href="{{ url_for('admin_vps') }}" class="av-clear"><i class="fas fa-times"></i> Clear filters</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- Table -->
+    <div class="av-card">
+        <div class="av-card-head">
+            <h2><i class="fas fa-list" style="color:var(--accent-primary);"></i> Servers <span class="av-count">{{ vps_list|length }}</span></h2>
+            <span class="av-muted"><i class="fas fa-circle-info"></i> Live stats refresh every 15s</span>
+        </div>
+
+        {% if vps_list %}
+        <div class="av-scroll">
+            <table class="av-table">
+                <thead>
+                    <tr>
+                        <th>VPS</th><th>Owner</th><th>Node</th><th>Status</th><th>Resources</th><th>Expiration</th><th>IP Address</th><th>Created</th><th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for vps in vps_list %}
+                    {% if vps.suspended %}{% set st = 'suspended' %}
+                    {% elif vps.live_status == 'transferring' %}{% set st = 'transferring' %}
+                    {% elif vps.live_status == 'installing' %}{% set st = 'installing' %}
+                    {% elif vps.live_status == 'running' %}{% set st = 'running' %}
+                    {% else %}{% set st = 'stopped' %}{% endif %}
+                    {% set vname = vps.hostname or vps.container_name %}
+
+                    <tr class="{% if vps.suspended %}av-row-suspended{% endif %}"
+                        data-vps-id="{{ vps.id }}"
+                        data-suspended="{{ 'true' if vps.suspended else 'false' }}"
+                        data-status="{{ st }}"
+                        data-name="{{ vname }}"
+                        data-container="{{ vps.container_name }}">
+
+                        <td class="av-td-vps" data-label="VPS">
+                            <div class="av-vps">
+                                <div class="av-vps-ic"><i class="fas fa-server"></i></div>
+                                <div>
+                                    <div class="av-vps-name">
+                                        <span>{{ vname }}</span>
+                                        {% if vps.whitelisted %}<i class="fas fa-star av-star" style="color:#fbbf24" title="Whitelisted VPS"></i>{% endif %}
+                                    </div>
+                                    <div class="av-vps-sub">{{ vps.container_name }} · #{{ vps.id }}</div>
+                                    {% set _vt = vps.vps_type or 'lxc' %}
+                                    <span class="av-pill {{ 'success' if _vt in ['kvm','kvm_vm'] else '' }}" style="margin-top:3px;font-size:.68rem"><i class="fas fa-microchip"></i> {{ 'KVM VM' if _vt == 'kvm_vm' else ('KVM (shared)' if _vt == 'kvm' else 'LXC · no KVM') }}</span>
+                                </div>
+                            </div>
+                        </td>
+
+                        <td data-label="Owner">
+                            <div class="av-owner">
+                                <div class="av-avatar">{{ ((vps.username or '?')[:1])|upper }}</div>
+                                <span>{{ vps.username }}</span>
+                            </div>
+                        </td>
+
+                        <td data-label="Node"><span class="av-node"><i class="fas fa-network-wired"></i>{{ vps.node_name }}</span></td>
+
+                        <td class="av-td-status" data-label="Status">
+                            <span class="av-status {{ st }}" data-role="status">
+                                <span class="dot"></span><span data-role="status-text">{{ st|capitalize }}</span>
+                            </span>
+                        </td>
+
+                        <td class="av-td-wide" data-label="Resources">
+                            <div class="av-chips">
+                                <span class="av-chip" title="CPU"><i class="fas fa-microchip"></i>{{ vps.cpu }} cores</span>
+                                <span class="av-chip" title="RAM"><i class="fas fa-memory"></i>{{ vps.ram }}</span>
+                                <span class="av-chip" title="Storage"><i class="fas fa-hdd"></i>{{ vps.storage }}</span>
+                            </div>
+                            {% set cpu_v = vps.live_cpu|default(0) %}
+                            {% set ram_v = vps.live_ram.pct|default(0) if vps.live_ram else 0 %}
+                            <div class="av-live {% if st == 'running' %}show{% endif %}" data-role="live">
+                                <div class="av-meter"><span>CPU</span><div class="bar"><i data-role="cpu-bar" class="{% if cpu_v > 80 %}bad{% elif cpu_v > 60 %}warn{% endif %}" style="width: {{ cpu_v }}%;"></i></div><span class="val" data-role="cpu-val">{{ cpu_v|round(1) }}%</span></div>
+                                <div class="av-meter"><span>RAM</span><div class="bar"><i data-role="ram-bar" class="{% if ram_v > 80 %}bad{% elif ram_v > 60 %}warn{% endif %}" style="width: {{ ram_v }}%;"></i></div><span class="val" data-role="ram-val">{{ ram_v|round(1) }}%</span></div>
+                            </div>
+                        </td>
+
+                        <td class="av-td-wide" data-label="Expiration">
+                            <div class="av-exp expiration-info" data-vps-id="{{ vps.id }}">
+                                {% set expires_dt = vps.expires_at|parse_datetime if (vps.auto_suspend_enabled and vps.expires_at) else none %}
+                                {% if vps.whitelisted %}
+                                    <span class="av-pill success" style="color:#fbbf24"><i class="fas fa-star"></i> Whitelisted</span>
+                                    <small>No expiry</small>
+                                {% elif expires_dt %}
+                                    {% set time_diff = (expires_dt - now()).total_seconds() %}
+                                    {% set days_left = (time_diff / 86400)|int %}
+                                    {% set hours_left = (time_diff / 3600)|int %}
+                                    {% if time_diff < 0 %}
+                                        <span class="av-pill danger"><i class="fas fa-exclamation-triangle"></i> Expired</span>
+                                    {% elif days_left <= 1 %}
+                                        <span class="av-pill danger" title="Expires in {{ hours_left }} hours"><i class="fas fa-clock"></i> {{ hours_left }}h left</span>
+                                    {% elif days_left <= 3 %}
+                                        <span class="av-pill warning" title="Expires in {{ days_left }} days"><i class="fas fa-clock"></i> {{ days_left }}d left</span>
+                                    {% elif days_left <= 7 %}
+                                        <span class="av-pill info" title="Expires in {{ days_left }} days"><i class="fas fa-clock"></i> {{ days_left }}d left</span>
+                                    {% else %}
+                                        <span class="av-pill success" title="Expires in {{ days_left }} days"><i class="fas fa-check"></i> {{ days_left }}d left</span>
+                                    {% endif %}
+                                    <small>{{ expires_dt.strftime('%Y-%m-%d %H:%M') }}</small>
+                                    <button type="button" class="av-mini" data-action="renew"><i class="fas fa-redo"></i> Renew</button>
+                                {% else %}
+                                    <span class="av-pill"><i class="fas fa-infinity"></i> No Expiry</span>
+                                    <button type="button" class="av-mini neutral" data-action="set-exp"><i class="fas fa-clock"></i> Set</button>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <td data-label="IP Address">
+                            {% set ip_show = vps.ip_alias or vps.ip_address %}
+                            {% if ip_show %}
+                            <span class="av-ip">
+                                <code>{{ ip_show }}</code>
+                                {% if vps.ip_alias %}<span class="av-alias">Alias</span>{% endif %}
+                                <button type="button" class="av-copy" data-action="copy" data-copy="{{ ip_show }}" title="Copy"><i class="far fa-copy"></i></button>
+                            </span>
+                            {% else %}<span class="av-muted">—</span>{% endif %}
+                        </td>
+
+                        <td data-label="Created"><span class="av-muted">{{ vps.created_at|relative_time }}</span></td>
+
+                        <td class="av-td-actions" data-label="Actions">
+                            <div class="av-actions">
+                                <a href="{{ url_for('vps_detail', vps_id=vps.id) }}" class="av-act" title="View"><i class="fas fa-eye"></i></a>
+                                <a href="{{ url_for('admin_vps_edit', vps_id=vps.id) }}" class="av-act" title="Edit"><i class="fas fa-edit"></i></a>
+                                {% if vps.suspended %}
+                                <button type="button" class="av-act ok" data-action="unsuspend" title="Unsuspend"><i class="fas fa-check"></i></button>
+                                {% elif not vps.whitelisted %}
+                                <button type="button" class="av-act warn" data-action="suspend" title="Suspend"><i class="fas fa-ban"></i></button>
+                                {% endif %}
+                                <button type="button" class="av-act bad" data-action="delete" title="Delete"><i class="fas fa-trash"></i></button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if total_pages > 1 %}
+        <div class="av-pager">
+            {% if page > 1 %}<a href="?page={{ page - 1 }}{{ qs }}" class="av-page"><i class="fas fa-chevron-left"></i> Previous</a>{% endif %}
+
+            {% set pg = namespace(last=0) %}
+            {% for p in range(1, total_pages + 1) %}
+                {% if p <= 2 or p > total_pages - 2 or (p >= page - 2 and p <= page + 2) %}
+                    {% if pg.last and p - pg.last > 1 %}<span class="av-page gap">…</span>{% endif %}
+                    {% if p == page %}<span class="av-page active">{{ p }}</span>
+                    {% else %}<a href="?page={{ p }}{{ qs }}" class="av-page">{{ p }}</a>{% endif %}
+                    {% set pg.last = p %}
+                {% endif %}
+            {% endfor %}
+
+            {% if page < total_pages %}<a href="?page={{ page + 1 }}{{ qs }}" class="av-page">Next <i class="fas fa-chevron-right"></i></a>{% endif %}
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="av-empty">
+            <div class="av-empty-ic"><i class="fas fa-server"></i></div>
+            <h3>No VPS found</h3>
+            <p>{% if search_query or node_id or status_filter %}Nothing matches your filters. Try clearing them.{% else %}Create your first VPS to get started.{% endif %}</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{# type="module" = deferred automatically; no render blocking #}
+<script type="module">
+    const $  = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+    /* ───────── DOM helper (text only → no XSS) ───────── */
+    function h(tag, props = {}, ...kids) {
+        const n = document.createElement(tag);
+        for (const [k, v] of Object.entries(props)) {
+            if (k === 'class') n.className = v;
+            else if (k === 'text') n.textContent = v;
+            else if (k === 'dataset') Object.assign(n.dataset, v);
+            else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+            else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v);
+        }
+        kids.flat().forEach(c => c != null && n.append(c.nodeType ? c : document.createTextNode(c)));
+        return n;
+    }
+
+    /* ───────── Dialog (replaces prompt / confirm) ───────── */
+    function dialog({ title, message, icon = 'fa-circle-question', tone = 'primary', input = null, confirmText = 'Confirm', cancelText = 'Cancel', quick = null }) {
+        return new Promise(resolve => {
+            let field = null, inp = null;
+            if (input) {
+                inp = h('input', { type: input.type || 'text', value: input.value ?? '', placeholder: input.placeholder || '', min: input.min, autocomplete: 'off' });
+                field = h('div', { class: 'av-dlg-field' }, input.label ? h('label', { text: input.label }) : null, inp);
+                if (quick) field.append(h('div', { class: 'av-dlg-quick' }, quick.map(q => h('button', { type: 'button', text: q.label, onclick: () => { inp.value = q.value; inp.dispatchEvent(new Event('input')); inp.focus(); } }))));
+            }
+            const ok = h('button', { type: 'button', class: 'av-dbtn primary' }, h('i', { class: 'fas fa-check' }), confirmText);
+            const cancel = h('button', { type: 'button', class: 'av-dbtn', text: cancelText });
+            const box = h('div', { class: 'av-dlg-box ' + tone, role: 'dialog', 'aria-modal': 'true' },
+                h('div', { class: 'av-dlg-ic' }, h('i', { class: 'fas ' + icon })),
+                h('h3', { text: title }),
+                message ? h('p', { text: message }) : null,
+                field,
+                h('div', { class: 'av-dlg-actions' }, cancel, ok));
+            const overlay = h('div', { class: 'av-dlg' }, box);
+
+            const validate = () => { if (input?.match != null) ok.disabled = inp.value.trim() !== input.match; };
+            const done = v => { overlay.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+            const submit = () => { if (ok.disabled) return; done(inp ? inp.value.trim() : true); };
+            const onKey = e => { if (e.key === 'Escape') done(null); else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); submit(); } };
+
+            ok.addEventListener('click', submit);
+            cancel.addEventListener('click', () => done(null));
+            overlay.addEventListener('mousedown', e => { if (e.target === overlay) done(null); });
+            document.addEventListener('keydown', onKey);
+            inp?.addEventListener('input', validate);
+            document.body.appendChild(overlay);
+            validate();
+            (inp || ok).focus(); inp?.select?.();
+        });
+    }
+
+    /* ───────── Request helper ───────── */
+    async function api(url, { method = 'POST', body, successMsg, failMsg, reload = 1500 } = {}) {
+        showLoading();
+        try {
+            const res = await fetch(url, {
+                method,
+                headers: body ? { 'Content-Type': 'application/json' } : undefined,
+                body: body ? JSON.stringify(body) : undefined
+            });
+            const data = await res.json();
+            if (data.success) {
+                const msg = typeof successMsg === 'function' ? successMsg(data) : successMsg;
+                if (msg) showToast(msg, 'success');
+                if (reload) setTimeout(() => location.reload(), reload);
+                return data;
+            }
+            showToast(data.error || failMsg, 'danger');
+        } catch (err) {
+            console.error(failMsg, err);
+            showToast('Network error: ' + err.message, 'danger');
+        } finally { hideLoading(); }
+        return null;
+    }
+
+    /* ───────── Actions ───────── */
+    async function renewVPS(id, name) {
+        const v = await dialog({
+            title: 'Renew VPS', icon: 'fa-redo', tone: 'success', confirmText: 'Renew',
+            message: `Extend "${name}" by how many days?`,
+            input: { type: 'number', value: '30', min: '1', label: 'Days' },
+            quick: [7, 30, 60, 90, 365].map(d => ({ label: d + 'd', value: d }))
+        });
+        if (v === null) return;
+        const days = parseInt(v, 10);
+        if (isNaN(days) || days <= 0) return showToast('Please enter a valid number of days', 'danger');
+        api(`/admin/vps/${id}/renew`, { body: { days }, failMsg: 'Failed to renew VPS', reload: 2000,
+            successMsg: r => `VPS renewed for ${days} days. New expiration: ${r.expires_at_formatted}` });
+    }
+
+    async function setExpiration(id, name) {
+        const v = await dialog({
+            title: 'Set Expiration', icon: 'fa-clock', tone: 'primary', confirmText: 'Save',
+            message: `Set expiration for "${name}". Enter 0 to disable auto-suspend.`,
+            input: { type: 'number', value: '30', min: '0', label: 'Days from now' },
+            quick: [7, 30, 90, 365].map(d => ({ label: d + 'd', value: d }))
+        });
+        if (v === null) return;
+        const days = parseInt(v, 10);
+        if (isNaN(days) || days < 0) return showToast('Please enter a valid number of days', 'danger');
+        api(`/admin/vps/${id}/expiration`, { body: { auto_suspend_enabled: days > 0, expiration_days: days },
+            failMsg: 'Failed to set expiration', successMsg: `Expiration set to ${days} days` });
+    }
+
+    async function suspendVPS(id, name) {
+        const reason = await dialog({
+            title: 'Suspend VPS', icon: 'fa-ban', tone: 'warning', confirmText: 'Suspend',
+            message: `"${name}" will be suspended and the user will lose access.`,
+            input: { type: 'text', value: 'Admin action', label: 'Reason', placeholder: 'Reason for suspension' }
+        });
+        if (reason === null) return;
+        api(`/admin/vps/${id}/suspend`, { body: { reason }, failMsg: 'Failed to suspend VPS', successMsg: 'VPS suspended successfully' });
+    }
+
+    async function unsuspendVPS(id, name) {
+        const ok = await dialog({ title: 'Unsuspend VPS', icon: 'fa-check', tone: 'success', confirmText: 'Unsuspend', message: `Restore access to "${name}"?` });
+        if (!ok) return;
+        api(`/admin/vps/${id}/unsuspend`, { failMsg: 'Failed to unsuspend VPS', successMsg: 'VPS unsuspended successfully' });
+    }
+
+    async function deleteVPS(id, container) {
+        const ok = await dialog({
+            title: 'Delete VPS', icon: 'fa-trash', tone: 'danger', confirmText: 'Delete forever',
+            message: `This permanently deletes "${container}" and cannot be undone. Type the container name to confirm.`,
+            input: { type: 'text', value: '', label: 'Container name', placeholder: container, match: container }
+        });
+        if (ok === null) return;
+        api(`/admin/vps/${id}/delete`, { failMsg: 'Failed to delete VPS', successMsg: 'VPS deleted successfully' });
+    }
+
+    /* ───────── Expiring list ───────── */
+    async function viewExpiringVPS() {
+        const v = await dialog({
+            title: 'Expiring VPS', icon: 'fa-hourglass-half', tone: 'warning', confirmText: 'Show',
+            message: 'Show VPS expiring within how many days?',
+            input: { type: 'number', value: '7', min: '1', label: 'Days' },
+            quick: [3, 7, 14, 30].map(d => ({ label: d + 'd', value: d }))
+        });
+        if (v === null) return;
+        const days = parseInt(v, 10) || 7;
+        showLoading();
+        try {
+            const res = await fetch(`/admin/vps/expiring?days=${days}`);
+            const result = await res.json();
+            if (result.success) showExpiring(result.data, days);
+            else showToast(result.error || 'Failed to fetch expiring VPS', 'danger');
+        } catch (err) { console.error(err); showToast('Network error: ' + err.message, 'danger'); }
+        finally { hideLoading(); }
+    }
+
+    function showExpiring(list, days) {
+        if (!list.length) return showToast(`No VPS expiring in the next ${days} days`, 'info');
+        const rows = list.map(v => {
+            const cls = v.is_expired ? 'danger' : (v.days_remaining <= 3 ? 'warning' : 'info');
+            const label = v.is_expired ? 'EXPIRED' : `${v.days_remaining}d left`;
+            const name = v.hostname || v.container_name;
+            return h('tr', { class: v.is_expired ? 'expired' : '' },
+                h('td', {}, h('div', { text: name, style: 'font-weight:700;' }), h('div', { text: v.container_name, style: 'font-size:.7rem;color:var(--text-muted);font-family:ui-monospace,monospace;' })),
+                h('td', { text: v.username }),
+                h('td', {}, h('span', { class: 'av-pill ' + cls, text: label }), v.suspended ? h('span', { class: 'av-pill danger', style: 'margin-left:.35rem;', text: 'Suspended' }) : null),
+                h('td', {}, h('div', { text: v.expires_at_formatted }), h('small', { text: `${v.hours_remaining}h remaining`, style: 'color:var(--text-muted);' })),
+                h('td', {}, h('button', { type: 'button', class: 'av-mini', dataset: { id: v.id, name }, onclick: e => { overlay.remove(); renewVPS(e.currentTarget.dataset.id, e.currentTarget.dataset.name); } }, h('i', { class: 'fas fa-redo' }), ' Renew'))
+            );
+        });
+        const close = h('button', { type: 'button', class: 'av-dbtn', text: 'Close' });
+        const overlay = h('div', { class: 'av-dlg' },
+            h('div', { class: 'av-dlg-box wide warning', role: 'dialog', 'aria-modal': 'true' },
+                h('div', { class: 'av-dlg-ic' }, h('i', { class: 'fas fa-hourglass-half' })),
+                h('h3', { text: `VPS expiring in the next ${days} days (${list.length})` }),
+                h('div', { class: 'av-dlg-table' }, h('table', {},
+                    h('thead', {}, h('tr', {}, ['VPS', 'Owner', 'Status', 'Expires', 'Action'].map(t => h('th', { text: t })))),
+                    h('tbody', {}, rows))),
+                h('div', { class: 'av-dlg-actions' }, close)));
+        const end = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+        const onKey = e => { if (e.key === 'Escape') end(); };
+        close.addEventListener('click', end);
+        overlay.addEventListener('mousedown', e => { if (e.target === overlay) end(); });
+        document.addEventListener('keydown', onKey);
+        document.body.appendChild(overlay);
+    }
+
+    /* ───────── Event delegation ───────── */
+    document.addEventListener('click', async e => {
+        const el = e.target.closest('[data-action]');
+        if (!el) return;
+        const row = el.closest('tr[data-vps-id]');
+        const id = row?.dataset.vpsId, name = row?.dataset.name, container = row?.dataset.container;
+        switch (el.dataset.action) {
+            case 'expiring':  e.preventDefault(); viewExpiringVPS(); break;
+            case 'renew':     renewVPS(id, name); break;
+            case 'set-exp':   setExpiration(id, name); break;
+            case 'suspend':   suspendVPS(id, name); break;
+            case 'unsuspend': unsuspendVPS(id, name); break;
+            case 'delete':    deleteVPS(id, container); break;
+            case 'copy':
+                try { await navigator.clipboard.writeText(el.dataset.copy); showToast('IP copied', 'success'); }
+                catch { showToast('Could not copy', 'danger'); }
+                break;
+        }
+    });
+
+    /* ───────── Live stats (parallel pool, pauses when tab hidden) ───────── */
+    const rows = $$('tr[data-vps-id]');
+    const level = v => v > 80 ? 'bad' : v > 60 ? 'warn' : '';
+
+    function setMeter(row, key, value) {
+        if (value === undefined || value === null) return;
+        const bar = $(`[data-role="${key}-bar"]`, row), val = $(`[data-role="${key}-val"]`, row);
+        if (val) val.textContent = value.toFixed(1) + '%';
+        if (bar) { bar.style.width = Math.min(value, 100) + '%'; bar.className = level(value); }
+    }
+
+    function updateRow(row, stats) {
+        const current = row.dataset.status;
+        // Only flip between running/stopped; keep transitional + suspended states from the server
+        if ((current === 'running' || current === 'stopped') && stats.status) {
+            const s = String(stats.status).toLowerCase() === 'running' ? 'running' : 'stopped';
+            if (s !== current) {
+                row.dataset.status = s;
+                const badge = $('[data-role="status"]', row);
+                badge.className = 'av-status ' + s;
+                $('[data-role="status-text"]', row).textContent = s.charAt(0).toUpperCase() + s.slice(1);
+            }
+        }
+        const live = $('[data-role="live"]', row);
+        const running = row.dataset.status === 'running';
+        live?.classList.toggle('show', running);
+        if (running) { setMeter(row, 'cpu', stats.cpu); setMeter(row, 'ram', stats.ram?.pct); }
+    }
+
+    async function loadStats(row) {
+        try {
+            const res = await fetch(`/vps/${row.dataset.vpsId}/stats`, { headers: { Accept: 'application/json' } });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data.success && data.stats) updateRow(row, data.stats);
+        } catch (err) { console.error(`Stats error for VPS ${row.dataset.vpsId}:`, err); }
+    }
+
+    async function refreshAll() {
+        if (document.hidden) return;
+        const queue = rows.filter(r => r.dataset.suspended !== 'true');
+        const worker = async () => { while (queue.length) await loadStats(queue.shift()); };
+        await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));   // 4 at a time
+    }
+
+    if (rows.length) {
+        refreshAll();
+        let timer = setInterval(refreshAll, 15000);
+        document.addEventListener('visibilitychange', () => {
+            clearInterval(timer);
+            if (!document.hidden) { refreshAll(); timer = setInterval(refreshAll, 15000); }
+        });
+    }
+</script>
+{% endblock %}

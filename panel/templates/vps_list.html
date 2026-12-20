@@ -1,0 +1,827 @@
+{% extends "base.html" %}
+
+{% block title %}My VPS - {{ panel_name }}{% endblock %}
+
+{% block header_title %}My Virtual Private Servers{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">My VPS</span>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    :root {
+        --g-primary: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+        --g-success: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+        --g-warning: linear-gradient(135deg, #f59e0b 0%, #f97316 100%);
+        --g-danger:  linear-gradient(135deg, #ef4444 0%, #f43f5e 100%);
+        --g-slate:   linear-gradient(135deg, #64748b 0%, #475569 100%);
+        --c-running: #10b981;
+        --c-stopped: #94a3b8;
+        --c-suspended: #f43f5e;
+        --c-installing: #3b82f6;
+        --c-reinstalling: #f59e0b;
+        --c-transferring: #a855f7;
+        --accent: var(--accent-primary);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        * { animation: none !important; transition: none !important; }
+    }
+
+    .vps-list-container { animation: vpsFade .35s ease-out; }
+    @keyframes vpsFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+    /* ───────── Hero header ───────── */
+    .page-header {
+        position: relative; overflow: hidden;
+        border-radius: 24px; padding: 2.5rem 2.25rem; margin-bottom: 1.75rem; color: #fff;
+        background:
+            radial-gradient(600px 220px at 90% -20%, rgba(255,255,255,.22), transparent 60%),
+            radial-gradient(500px 240px at -10% 120%, rgba(236,72,153,.35), transparent 60%),
+            var(--g-primary);
+        box-shadow: 0 20px 50px -15px rgba(var(--accent-primary-rgb), .55);
+    }
+    .page-header-content { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.25rem; }
+    .page-header h1 { font-size: 2rem; font-weight: 800; letter-spacing: -.02em; margin: 0 0 .4rem; }
+    .page-header p { margin: 0; opacity: .9; font-size: 1.02rem; }
+    .header-btn {
+        display: inline-flex; align-items: center; gap: .5rem; padding: .85rem 1.6rem;
+        border-radius: 14px; background: rgba(255,255,255,.95); color: var(--accent-primary-hover); font-weight: 700;
+        text-decoration: none; transition: transform .2s ease, box-shadow .2s ease;
+        box-shadow: 0 10px 25px -8px rgba(0,0,0,.35);
+    }
+    .header-btn:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -8px rgba(0,0,0,.45); }
+
+    /* ───────── Stats ───────── */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 1rem; margin-bottom: 1.75rem; }
+    .premium-stat {
+        position: relative; overflow: hidden; display: flex; align-items: center; gap: 1rem;
+        padding: 1.25rem 1.35rem; border-radius: 18px;
+        background: var(--card-bg); border: 1px solid var(--border-color);
+        transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+    }
+    .premium-stat::after {
+        content: ''; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--gradient); opacity: .85;
+    }
+    .premium-stat:hover { transform: translateY(-4px); box-shadow: 0 18px 35px -18px rgba(0,0,0,.5); }
+    .stat-icon-box {
+        width: 52px; height: 52px; border-radius: 15px; flex-shrink: 0;
+        display: grid; place-items: center; background: var(--gradient); color: #fff; font-size: 1.3rem;
+        box-shadow: 0 10px 20px -8px rgba(0,0,0,.4);
+    }
+    .stat-value-large { font-size: 2rem; font-weight: 800; line-height: 1; color: var(--text-primary); }
+    .stat-label-text { margin-top: .35rem; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+
+    /* ───────── Alert banner ───────── */
+    .alert-banner {
+        display: flex; align-items: center; gap: 1.25rem; padding: 1.25rem 1.5rem; margin-bottom: 1.75rem;
+        border-radius: 18px; border: 1px solid rgba(245,158,11,.35);
+        background: linear-gradient(135deg, rgba(245,158,11,.12), rgba(249,115,22,.08));
+    }
+    .alert-icon-box { width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center; flex-shrink: 0; background: var(--g-warning); color: #fff; font-size: 1.35rem; }
+    .alert-content { flex: 1; min-width: 0; }
+    .alert-content strong { display: block; font-size: 1.05rem; margin-bottom: .2rem; color: var(--text-primary); }
+    .alert-content p { margin: 0; color: var(--text-muted); }
+
+    /* ───────── Toolbar ───────── */
+    .toolbar-card { padding: 1rem; margin-bottom: 1.75rem; border-radius: 18px; background: var(--card-bg); border: 1px solid var(--border-color); }
+    .toolbar-content { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+    .search-box { position: relative; flex: 1; min-width: 240px; }
+    .search-box input {
+        width: 100%; padding: .8rem 1rem .8rem 2.9rem; border-radius: 12px; font-size: .95rem;
+        border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary);
+        transition: border-color .2s, box-shadow .2s;
+    }
+    .search-box input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(var(--accent-primary-rgb), .18); }
+    .search-icon { position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+    .filter-select {
+        min-width: 160px; padding: .8rem 1rem; border-radius: 12px; font-weight: 600; cursor: pointer;
+        border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary);
+    }
+    .filter-select:focus { outline: none; border-color: var(--accent); }
+    .view-toggle { display: flex; border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; }
+    .view-btn { padding: .8rem 1.1rem; border: 0; background: var(--bg-secondary); color: var(--text-muted); cursor: pointer; transition: background .2s, color .2s; }
+    .view-btn:hover { color: var(--text-primary); }
+    .view-btn.active { background: var(--g-primary); color: #fff; }
+    .refresh-btn { padding: .8rem 1.1rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; transition: background .2s, color .2s; }
+    .refresh-btn:hover { background: var(--g-primary); color: #fff; border-color: transparent; }
+
+    /* ───────── VPS grid / cards ───────── */
+    .vps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 370px), 1fr)); gap: 1.25rem; }
+    .vps-grid.list-view { grid-template-columns: 1fr; }
+
+    .vps-card {
+        --st: var(--c-stopped);
+        position: relative; overflow: hidden; padding: 1.5rem; border-radius: 22px;
+        background: var(--card-bg); border: 1px solid var(--border-color);
+        transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+        content-visibility: auto; contain-intrinsic-size: 1px 520px;
+    }
+    .vps-card[data-status="running"]      { --st: var(--c-running); }
+    .vps-card[data-status="suspended"]    { --st: var(--c-suspended); }
+    .vps-card[data-status="installing"]   { --st: var(--c-installing); }
+    .vps-card[data-status="reinstalling"] { --st: var(--c-reinstalling); }
+    .vps-card[data-status="transferring"] { --st: var(--c-transferring); }
+    .vps-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--st); opacity: .9; }
+    .vps-card:hover { transform: translateY(-5px); border-color: color-mix(in srgb, var(--st) 45%, var(--border-color)); box-shadow: 0 25px 45px -25px rgba(0,0,0,.6); }
+
+    .vps-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem; }
+    .vps-identity { display: flex; align-items: center; gap: .9rem; flex: 1; min-width: 0; }
+    .vps-avatar { width: 52px; height: 52px; border-radius: 15px; flex-shrink: 0; display: grid; place-items: center; background: var(--g-primary); color: #fff; font-size: 1.3rem; box-shadow: 0 10px 20px -8px rgba(var(--accent-primary-rgb), .6); }
+    .vps-info { min-width: 0; }
+    .vps-info h3 { margin: 0 0 .4rem; font-size: 1.15rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: .5rem; }
+    .vps-info h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vps-meta { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .meta-badge { padding: .2rem .65rem; border-radius: 8px; font-size: .72rem; font-weight: 600; background: rgba(var(--accent-primary-rgb), .12); color: var(--accent-light); }
+
+    .status-badge-premium {
+        display: inline-flex; align-items: center; gap: .5rem; flex-shrink: 0;
+        padding: .4rem .9rem; border-radius: 999px; font-weight: 700; font-size: .8rem;
+        color: var(--st); background: color-mix(in srgb, var(--st) 14%, transparent);
+        border: 1px solid color-mix(in srgb, var(--st) 35%, transparent);
+    }
+    .status-dot-animated { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .vps-card[data-status="running"] .status-dot-animated { animation: dotPulse 2s ease-in-out infinite; }
+    @keyframes dotPulse { 0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 60%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
+
+    .resources-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin-bottom: 1rem; padding: 1rem; border-radius: 16px; background: rgba(var(--accent-primary-rgb), .05); }
+    .resource-item { text-align: center; }
+    .resource-icon { width: 38px; height: 38px; margin: 0 auto .45rem; border-radius: 11px; display: grid; place-items: center; color: #fff; font-size: 1rem; }
+    .resource-icon.cpu  { background: var(--g-primary); }
+    .resource-icon.ram  { background: var(--g-success); }
+    .resource-icon.disk { background: linear-gradient(135deg, #ec4899, #f43f5e); }
+    .resource-label { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+    .resource-value { font-size: .95rem; font-weight: 700; color: var(--text-primary); }
+
+    .ip-box { display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; margin-bottom: 1rem; border-radius: 14px; font-family: ui-monospace, 'Courier New', monospace; font-weight: 600; color: var(--text-primary); border: 1px dashed rgba(var(--accent-primary-rgb), .35); background: rgba(var(--accent-primary-rgb), .05); }
+    .ip-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; background: var(--g-primary); color: #fff; }
+    .copy-ip-btn {
+        position: relative; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+        border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-muted); cursor: pointer;
+        transition: background .2s ease, color .2s ease, border-color .2s ease, transform .15s ease;
+    }
+    .copy-ip-btn:hover { color: var(--accent-light); border-color: var(--accent); background: rgba(var(--accent-primary-rgb), .1); }
+    .copy-ip-btn:active { transform: scale(.92); }
+    .copy-ip-btn.copied { color: #10b981; border-color: #10b981; background: rgba(16,185,129,.12); }
+    /* Tooltip anchored to the button's RIGHT edge (not centered) so it grows leftward,
+       inside the card, instead of spilling past the card's right edge and getting
+       sliced off by .vps-card's overflow:hidden. Colors use theme tokens (an inverted
+       chip: text color as background, card background as text) so it matches both
+       light and dark themes instead of a hardcoded dark navy that only worked on dark. */
+    .copy-ip-btn::after {
+        content: attr(data-tooltip); position: absolute; bottom: calc(100% + 8px); right: 0; left: auto; transform: translateY(4px);
+        white-space: nowrap; padding: .35rem .65rem; border-radius: 8px; font-family: var(--font-sans, inherit); font-size: .72rem; font-weight: 700;
+        background: var(--text-primary); color: var(--card-bg); opacity: 0; pointer-events: none; transition: opacity .15s ease, transform .15s ease;
+        box-shadow: 0 6px 16px -4px rgba(0,0,0,.35); z-index: 5;
+    }
+    .copy-ip-btn::before {
+        content: ''; position: absolute; bottom: calc(100% + 3px); right: 10px; left: auto;
+        border: 5px solid transparent; border-top-color: var(--text-primary); opacity: 0; transition: opacity .15s ease; z-index: 5;
+    }
+    .copy-ip-btn:hover::after, .copy-ip-btn:hover::before { opacity: 1; transform: translateY(0); }
+    .copy-ip-btn.copied::after { content: 'Copied!'; opacity: 1; transform: translateY(0); background: #10b981; color: #fff; }
+    .copy-ip-btn.copied::before { opacity: 1; border-top-color: #10b981; }
+
+    .expiration-alert { display: flex; align-items: center; gap: .9rem; padding: .85rem 1rem; margin-bottom: 1rem; border-radius: 14px; border-left: 4px solid; }
+    .expiration-alert.critical { background: rgba(239,68,68,.1);  border-color: #ef4444; }
+    .expiration-alert.warning  { background: rgba(245,158,11,.1); border-color: #f59e0b; }
+    .expiration-alert.info     { background: rgba(59,130,246,.1); border-color: #3b82f6; }
+    .expiration-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; }
+    .expiration-alert.critical .expiration-icon { background: rgba(239,68,68,.2);  color: #ef4444; }
+    .expiration-alert.warning  .expiration-icon { background: rgba(245,158,11,.2); color: #f59e0b; }
+    .expiration-alert.info     .expiration-icon { background: rgba(59,130,246,.2); color: #3b82f6; }
+
+    .performance-section { padding: 1rem; margin-bottom: 1.1rem; border-radius: 16px; background: rgba(var(--accent-primary-rgb), .05); }
+    .performance-header { display: flex; align-items: center; gap: .5rem; margin-bottom: .9rem; font-weight: 700; color: var(--text-primary); }
+    .metric-row + .metric-row { margin-top: .85rem; }
+    .metric-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: .4rem; }
+    .metric-label { display: flex; align-items: center; gap: .5rem; font-size: .85rem; font-weight: 600; color: var(--text-primary); }
+    .metric-value { font-size: .85rem; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+    .progress-bar-premium { height: 8px; border-radius: 99px; overflow: hidden; background: rgba(148,163,184,.2); }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width .6s ease; }
+    .progress-fill.success { background: var(--g-success); }
+    .progress-fill.warning { background: var(--g-warning); }
+    .progress-fill.danger  { background: var(--g-danger); }
+
+    .reinstall-note { display: flex; align-items: center; gap: .75rem; padding: .9rem 1rem; margin-bottom: 1.1rem; border-radius: 14px; font-size: .875rem; color: var(--text-secondary); background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.25); }
+    .reinstall-note i { color: #f59e0b; }
+
+    .action-buttons { display: flex; gap: .6rem; flex-wrap: wrap; }
+    .action-btn-premium {
+        flex: 1; min-width: 110px; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+        padding: .8rem 1.1rem; border-radius: 13px; font-weight: 700; font-size: .9rem; text-decoration: none; cursor: pointer;
+        border: 1px solid transparent; transition: transform .2s ease, box-shadow .2s ease, background .2s ease, border-color .2s ease, color .2s ease;
+    }
+    .action-btn-premium.primary { background: var(--g-primary); color: #fff; }
+    .action-btn-premium.primary:hover { transform: translateY(-2px); box-shadow: 0 12px 22px -10px rgba(var(--accent-primary-rgb), .8); }
+    .action-btn-premium.outline { background: transparent; border-color: var(--border-color); color: var(--text-primary); }
+    .action-btn-premium.outline:hover { border-color: var(--accent); color: var(--accent-light); background: rgba(var(--accent-primary-rgb), .08); }
+    .action-btn-premium.btn-stop:hover  { border-color: #ef4444; color: #ef4444; background: rgba(239,68,68,.08); }
+    .action-btn-premium.btn-start:hover { border-color: #10b981; color: #10b981; background: rgba(16,185,129,.08); }
+
+    /* list view */
+    .vps-grid.list-view .vps-card { display: grid; grid-template-columns: minmax(260px, 1.2fr) 1fr; column-gap: 1.5rem; }
+    .vps-grid.list-view .vps-header, .vps-grid.list-view .action-buttons { grid-column: 1 / -1; }
+
+    /* empty */
+    .empty-state-premium { grid-column: 1 / -1; text-align: center; padding: 4.5rem 2rem; border-radius: 22px; background: var(--card-bg); border: 2px dashed var(--border-color); }
+    .empty-icon-large { width: 110px; height: 110px; margin: 0 auto 1.75rem; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--accent-primary-rgb), .1); }
+    .empty-icon-large i { font-size: 3rem; color: var(--text-muted); opacity: .6; }
+    .empty-state-premium h3 { font-size: 1.6rem; font-weight: 700; margin-bottom: .6rem; color: var(--text-primary); }
+    .empty-state-premium p { color: var(--text-muted); margin-bottom: 1.5rem; }
+    .no-results { grid-column: 1 / -1; display: none; text-align: center; padding: 3rem 1rem; color: var(--text-muted); }
+
+    /* modal */
+    .modal-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(2,6,23,.7); animation: vpsFade .2s ease; }
+    .modal-content { width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; padding: 2rem; border-radius: 22px; background: var(--card-bg); border: 1px solid var(--border-color); box-shadow: 0 30px 60px -20px rgba(0,0,0,.6); }
+    .modal-content h3 { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; font-size: 1.4rem; font-weight: 700; color: var(--text-primary); }
+    .modal-content h3 i { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--g-warning); color: #fff; }
+    .modal-expiring-list { display: flex; flex-direction: column; gap: .9rem; margin-bottom: 1.25rem; }
+    .modal-expiring-item { padding: 1.1rem; border-radius: 14px; border-left: 4px solid; background: rgba(var(--accent-primary-rgb), .05); }
+    .modal-expiring-item.critical { border-color: #ef4444; }
+    .modal-expiring-item.warning  { border-color: #f59e0b; }
+    .modal-expiring-item.info     { border-color: #3b82f6; }
+    .modal-item-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: .6rem; }
+    .modal-item-name { font-weight: 700; font-size: 1.05rem; color: var(--text-primary); }
+    .modal-item-container, .modal-item-time { font-size: .85rem; color: var(--text-muted); }
+    .modal-item-time { display: flex; align-items: center; gap: .5rem; margin-bottom: .7rem; }
+    .modal-footer { display: flex; justify-content: flex-end; padding-top: 1.25rem; border-top: 1px solid var(--border-color); }
+
+
+    /* ───────── Modern polish ───────── */
+    .vps-card { background: linear-gradient(180deg, color-mix(in srgb, var(--st) 5%, var(--card-bg)) 0%, var(--card-bg) 55%); backdrop-filter: blur(6px); }
+    .vps-card::before { height: 3px; background: linear-gradient(90deg, var(--st), transparent 85%); }
+    .vps-avatar { background: linear-gradient(135deg, var(--st), color-mix(in srgb, var(--st) 55%, var(--accent-primary))); box-shadow: 0 10px 22px -10px var(--st); }
+    .resources-grid { background: var(--bg-secondary); border: 1px solid var(--border-color); gap: .5rem; padding: .85rem; }
+    .resource-item { display: flex; flex-direction: column; align-items: center; padding: .35rem 0; }
+    .resource-icon { width: 34px; height: 34px; border-radius: 10px; }
+    .resource-value { font-size: .9rem; }
+    .ip-box { border-style: solid; border-color: var(--border-color); background: var(--bg-secondary); }
+    .performance-section { background: var(--bg-secondary); border: 1px solid var(--border-color); }
+    .progress-bar-premium { height: 6px; }
+    .progress-fill { box-shadow: 0 0 10px -2px currentColor; }
+    .action-btn-premium { border-radius: 12px; }
+    .premium-stat { backdrop-filter: blur(6px); }
+    .page-header { border-radius: 20px; }
+    .toolbar-card { position: sticky; top: .5rem; z-index: 20; backdrop-filter: blur(10px); }
+    .vps-card, .premium-stat { box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 24px -16px rgba(0,0,0,.35); }
+
+
+    @media (max-width: 768px) {
+        .page-header { padding: 1.75rem 1.4rem; }
+        .page-header h1 { font-size: 1.5rem; }
+        .page-header-content { flex-direction: column; align-items: flex-start; }
+        .header-btn { width: 100%; justify-content: center; }
+        .stats-grid { grid-template-columns: repeat(2, 1fr); }
+        .vps-grid { grid-template-columns: 1fr; }
+        .vps-grid.list-view .vps-card { display: block; }
+        .toolbar-content { flex-direction: column; align-items: stretch; }
+        .view-btn { flex: 1; }
+        .alert-banner { flex-direction: column; align-items: flex-start; }
+        .action-buttons { flex-direction: column; }
+        .modal-content { padding: 1.4rem; }
+        .modal-item-header { flex-direction: column; }
+    }
+    @media (max-width: 480px) { .stats-grid { grid-template-columns: 1fr; } }
+
+    /* ───────── Responsive: phones, tablets, desktops ───────── */
+    .vps-list-container, .vps-grid, .vps-card, .vps-info, .vps-identity, .ip-box > div { min-width: 0; }
+    .vps-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+    .vps-info h3 { min-width: 0; }
+    .ip-box { word-break: break-all; }
+    @media (min-width: 1700px) { .vps-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); } }
+    @media (max-width: 1100px) {
+        .vps-grid.list-view .vps-card { display: block; }
+    }
+    @media (max-width: 768px) {
+        .toolbar-card { position: static; padding: .75rem; }
+        .search-box { min-width: 0; flex: 1 1 100%; }
+        .filter-select { width: 100%; min-width: 0; }
+        .toolbar-content > .view-toggle { display: none; }          /* grid only on phones */
+        .toolbar-content { flex-direction: row; flex-wrap: wrap; }
+        .refresh-btn { flex: 0 0 auto; }
+        .vps-card { padding: 1.1rem; border-radius: 18px; }
+        .vps-header { flex-wrap: wrap; }
+        .status-badge-premium { font-size: .74rem; padding: .3rem .7rem; }
+        .vps-avatar, .stat-icon-box, .alert-icon-box { width: 44px; height: 44px; border-radius: 13px; }
+        .resources-grid { gap: .35rem; padding: .7rem .5rem; }
+        .resource-value { font-size: .8rem; }
+        .stat-value-large { font-size: 1.5rem; }
+        .premium-stat { padding: 1rem; gap: .75rem; }
+        .action-btn-premium { min-width: 0; padding: .75rem .9rem; }
+        .action-buttons { flex-direction: row; }
+        .action-buttons > * { flex: 1 1 calc(50% - .3rem); }
+        .copy-ip-btn::after { right: -4px; }
+    }
+    @media (max-width: 400px) {
+        .stats-grid { gap: .6rem; }
+        .page-header { padding: 1.25rem 1rem; border-radius: 16px; }
+        .page-header h1 { font-size: 1.3rem; }
+        .action-buttons > * { flex: 1 1 100%; }
+    }
+
+    .metric-header{display:flex;align-items:center;justify-content:space-between;gap:.5rem;}
+    .metric-header .metric-value{margin-left:auto;text-align:right;}
+    .vps-ram-d,.vps-disk-d{display:none !important;}
+</style>
+{% endblock %}
+
+{% block content %}
+{# ── Pre-compute expiring VPS once ── #}
+{% set expiring = [] %}
+{% for vps in vps_list %}
+    {% if vps.auto_suspend_enabled and vps.expires_at %}
+        {% set exp = vps.expires_at|parse_datetime %}
+        {% if exp %}
+            {% set diff = (exp - now()).total_seconds() %}
+            {% set dl = (diff / 86400)|int %}
+            {% if dl <= 7 %}
+                {# FIX #1: bool() does not exist in Jinja2 → use inline if #}
+                {% set _ = expiring.append({
+                    'id': vps.id,
+                    'name': vps.hostname or vps.container_name,
+                    'container': vps.container_name,
+                    'expires_at': exp.strftime('%Y-%m-%d %H:%M'),
+                    'days_left': dl,
+                    'hours_left': (diff / 3600)|int,
+                    'is_expired': diff < 0,
+                    'suspended': (true if vps.suspended else false)
+                }) %}
+            {% endif %}
+        {% endif %}
+    {% endif %}
+{% endfor %}
+
+<div class="vps-list-container">
+
+    <!-- Hero -->
+    <div class="page-header">
+        <div class="page-header-content">
+            <div>
+                <h1>Your Virtual Private Servers 🚀</h1>
+                <p>Manage and monitor all your VPS instances in one place</p>
+            </div>
+            {% if current_user.is_admin %}
+            <a href="{{ url_for('admin_vps_create') }}" class="header-btn">
+                <i class="fas fa-plus-circle"></i><span>Create New VPS</span>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+        <div class="premium-stat" style="--gradient: var(--g-primary);">
+            <div class="stat-icon-box"><i class="fas fa-server"></i></div>
+            <div><div class="stat-value-large">{{ vps_list|length }}</div><div class="stat-label-text">Total VPS</div></div>
+        </div>
+        <div class="premium-stat" style="--gradient: var(--g-success);">
+            <div class="stat-icon-box"><i class="fas fa-play-circle"></i></div>
+            <div><div class="stat-value-large">{{ vps_list|selectattr('live_status', 'equalto', 'running')|list|length }}</div><div class="stat-label-text">Running</div></div>
+        </div>
+        <div class="premium-stat" style="--gradient: var(--g-slate);">
+            <div class="stat-icon-box"><i class="fas fa-stop-circle"></i></div>
+            <div><div class="stat-value-large">{{ vps_list|selectattr('live_status', 'equalto', 'stopped')|list|length }}</div><div class="stat-label-text">Stopped</div></div>
+        </div>
+        <div class="premium-stat" style="--gradient: var(--g-danger);">
+            <div class="stat-icon-box"><i class="fas fa-ban"></i></div>
+            <div><div class="stat-value-large">{{ vps_list|selectattr('suspended', 'equalto', true)|list|length }}</div><div class="stat-label-text">Suspended</div></div>
+        </div>
+    </div>
+
+    {% if expiring|length > 0 %}
+    <div class="alert-banner">
+        <div class="alert-icon-box"><i class="fas fa-exclamation-triangle"></i></div>
+        <div class="alert-content">
+            <strong>VPS Expiring Soon!</strong>
+            <p>You have {{ expiring|length }} VPS expiring in the next 7 days. Contact admin for renewal.</p>
+        </div>
+        <button type="button" class="action-btn-premium primary" data-action="show-expiring" style="flex:0 0 auto;min-width:auto;">
+            <i class="fas fa-eye"></i><span>View Details</span>
+        </button>
+    </div>
+    {% endif %}
+
+    <!-- Toolbar -->
+    <div class="toolbar-card">
+        <div class="toolbar-content">
+            <div class="search-box">
+                <i class="fas fa-search search-icon"></i>
+                <input type="text" id="searchVPS" placeholder="Search by name, IP, or ID..." autocomplete="off">
+            </div>
+            <select class="filter-select" id="statusFilter">
+                <option value="all">All Status</option>
+                <option value="running">🟢 Running</option>
+                <option value="stopped">⚪ Stopped</option>
+                <option value="suspended">🔴 Suspended</option>
+                <option value="reinstalling">🔄 Reinstalling</option>
+            </select>
+            <div class="view-toggle">
+                <button type="button" class="view-btn active" id="gridViewBtn" data-view="grid" title="Grid View"><i class="fas fa-th"></i></button>
+                <button type="button" class="view-btn" id="listViewBtn" data-view="list" title="List View"><i class="fas fa-list"></i></button>
+            </div>
+            <button type="button" class="refresh-btn" data-action="refresh" title="Refresh"><i class="fas fa-sync-alt"></i></button>
+        </div>
+    </div>
+
+    <!-- Grid -->
+    <div class="vps-grid" id="vpsGrid">
+        {% if vps_list %}
+            {% for vps in vps_list %}
+
+            {% if vps.suspended %}{% set st = 'suspended' %}
+            {% elif vps.live_status == 'reinstalling' or vps.status == 'reinstalling' %}{% set st = 'reinstalling' %}
+            {% elif vps.live_status == 'transferring' %}{% set st = 'transferring' %}
+            {% elif vps.live_status == 'installing' %}{% set st = 'installing' %}
+            {% elif vps.live_status == 'running' %}{% set st = 'running' %}
+            {% else %}{% set st = 'stopped' %}
+            {% endif %}
+
+            <div class="vps-card"
+                 data-id="{{ vps.id }}"
+                 data-name="{{ (vps.hostname or vps.container_name or '')|lower }}"
+                 data-ip="{{ (vps.ip_address or vps.ip_alias or '')|lower }}"
+                 data-status="{{ st }}">
+
+                <div class="vps-header">
+                    <div class="vps-identity">
+                        <div class="vps-avatar"><i class="fas fa-server"></i></div>
+                        <div class="vps-info">
+                            <h3>
+                                <span>{{ vps.hostname or vps.container_name }}</span>
+                                {% if vps.whitelisted %}
+                                <i class="fas fa-star" style="color:#fbbf24;font-size:1rem;" title="Whitelisted VPS - Protected from auto-suspension"></i>
+                                {% endif %}
+                            </h3>
+                            <div class="vps-meta">
+                                <span class="meta-badge"><i class="fas fa-hashtag"></i> {{ vps.id }}</span>
+                                <span class="meta-badge"><i class="fas fa-calendar"></i> {{ vps.created_at|relative_time }}</span>
+                                {% if vps.kind_key == 'kvm_vm' %}
+                                <span class="meta-badge" style="background:rgba(139,92,246,.15);color:#8b5cf6;"><i class="fas fa-server"></i> KVM VM</span>
+                                {% elif vps.kind_key == 'kvm' %}
+                                <span class="meta-badge" style="background:rgba(16,185,129,.15);color:#10b981;"><i class="fas fa-microchip"></i> KVM</span>
+                                {% else %}
+                                <span class="meta-badge"><i class="fas fa-cube"></i> LXC</span>
+                                {% endif %}
+                                {% if vps.bios_on %}
+                                <span class="meta-badge" style="background:rgba(234,88,12,.12);color:#ea580c;"><i class="fas fa-microchip"></i> BIOS</span>
+                                {% endif %}
+                                {% if vps.gpu_on %}
+                                <span class="meta-badge" style="background:rgba(34,197,94,.12);color:#22c55e;"><i class="fas fa-tv"></i> GPU</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <span class="status-badge-premium">
+                        <span class="status-dot-animated"></span>{{ st|capitalize }}
+                    </span>
+                </div>
+
+                <div class="resources-grid">
+                    <div class="resource-item">
+                        <div class="resource-icon cpu"><i class="fas fa-microchip"></i></div>
+                        <div class="resource-label">CPU</div>
+                        <div class="resource-value">{{ vps.cpu }} Cores</div>
+                    </div>
+                    <div class="resource-item">
+                        <div class="resource-icon ram"><i class="fas fa-memory"></i></div>
+                        <div class="resource-label">RAM</div>
+                        <div class="resource-value">{{ vps.ram }}</div>
+                    </div>
+                    <div class="resource-item">
+                        <div class="resource-icon disk"><i class="fas fa-hdd"></i></div>
+                        <div class="resource-label">Storage</div>
+                        <div class="resource-value">{{ vps.storage }}</div>
+                    </div>
+                </div>
+
+                <div class="ip-box">
+                    <div class="ip-icon"><i class="fas fa-globe"></i></div>
+                    <div style="flex:1;min-width:0;">
+                        {% if vps.ip_alias %}
+                            {{ vps.ip_alias }} <span class="meta-badge" style="margin-left:.5rem;">Alias</span>
+                        {% elif vps.ip_address %}
+                            {{ vps.ip_address }}
+                        {% else %}
+                            <span style="color:var(--text-muted);">No IP assigned</span>
+                        {% endif %}
+                    </div>
+                    {% set copy_value = vps.ip_alias or vps.ip_address %}
+                    {% if copy_value %}
+                    <button type="button" class="copy-ip-btn" data-action="copy-ip" data-value="{{ copy_value }}" data-tooltip="Copy IP" aria-label="Copy IP address">
+                        <i class="fas fa-copy"></i>
+                    </button>
+                    {% endif %}
+                </div>
+
+                {% if vps.auto_suspend_enabled and vps.expires_at %}
+                {% set exp = vps.expires_at|parse_datetime %}
+                {% if exp %}
+                    {% set diff = (exp - now()).total_seconds() %}
+                    {% set dl = (diff / 86400)|int %}
+                    {% set hl = (diff / 3600)|int %}
+                <div class="expiration-alert {% if diff < 0 or dl == 0 %}critical{% elif dl <= 3 %}warning{% else %}info{% endif %}">
+                    <div class="expiration-icon"><i class="fas fa-clock"></i></div>
+                    <div style="flex:1;">
+                        <div style="font-weight:700;margin-bottom:.2rem;">
+                            {% if diff < 0 %}Expired{% elif dl == 0 %}{{ hl }}h remaining{% else %}{{ dl }} days remaining{% endif %}
+                        </div>
+                        <div style="font-size:.75rem;color:var(--text-muted);">Expires: {{ exp.strftime('%Y-%m-%d %H:%M') }}</div>
+                    </div>
+                </div>
+                {% endif %}
+                {% endif %}
+
+                {% if st == 'running' %}
+                <div class="performance-section">
+                    <div class="performance-header"><i class="fas fa-chart-line"></i><span>Live Performance</span></div>
+                    {# FIX #2: default(0, true) so None also becomes 0 #}
+                    {% set cpu_v = vps.live_cpu|default(0, true) %}
+                    {% set ram_v = (vps.live_ram.pct|default(0, true)) if vps.live_ram else 0 %}
+                    <div class="metric-row">
+                        <div class="metric-header">
+                            <div class="metric-label"><i class="fas fa-microchip" style="color:#818cf8;"></i><span>CPU</span></div>
+                            <span class="metric-value vps-cpu" data-id="{{ vps.id }}">{% if vps.live_status == 'running' %}…{% else %}--{% endif %}</span>
+                        </div>
+                        <div class="progress-bar-premium"><div class="progress-fill {% if cpu_v > 80 %}danger{% elif cpu_v > 60 %}warning{% else %}success{% endif %}" style="width:{{ cpu_v }}%;"></div></div>
+                    </div>
+                    <div class="metric-row">
+                        <div class="metric-header">
+                            <div class="metric-label"><i class="fas fa-memory" style="color:#34d399;"></i><span>RAM</span></div>
+                            <span class="metric-value vps-ram" data-id="{{ vps.id }}">{% if vps.live_ram %}{{ ram_v|round(1) }}%{% else %}…{% endif %}</span>
+                        </div>
+                        <div class="progress-bar-premium"><div class="progress-fill {% if ram_v > 80 %}danger{% elif ram_v > 60 %}warning{% else %}success{% endif %}" style="width:{{ ram_v }}%;"></div></div>
+                    </div>
+                    {% set disk_v = (vps.live_disk.pct if vps.live_disk and vps.live_disk.pct is defined else 0)|default(0, true) %}
+                    <div class="metric-row">
+                        <div class="metric-header">
+                            <div class="metric-label"><i class="fas fa-hdd" style="color:#f472b6;"></i><span>Disk</span></div>
+                            <span class="metric-value vps-disk" data-id="{{ vps.id }}">{% if vps.live_disk %}{{ disk_v|round(1) }}%{% else %}…{% endif %}</span>
+                        </div>
+                        <div class="progress-bar-premium"><div class="progress-fill {% if disk_v > 80 %}danger{% elif disk_v > 60 %}warning{% else %}success{% endif %}" style="width:{{ disk_v }}%;"></div></div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if st == 'reinstalling' %}
+                <div class="reinstall-note">
+                    <i class="fas fa-sync-alt fa-spin"></i>
+                    <span>VPS is being reinstalled. This may take a few minutes.</span>
+                </div>
+                {% endif %}
+
+                <div class="action-buttons">
+                    <a href="{{ url_for('vps_detail', vps_id=vps.id) }}" class="action-btn-premium primary">
+                        <i class="fas fa-cog"></i><span>Manage</span>
+                    </a>
+
+                    {% if st == 'running' %}
+
+                    {% endif %}
+
+                    {% if st not in ['reinstalling', 'installing', 'transferring', 'suspended'] %}
+                    <button type="button"
+                            class="action-btn-premium outline {% if st == 'running' %}btn-stop{% else %}btn-start{% endif %}"
+                            data-action="control" data-id="{{ vps.id }}" data-cmd="{% if st == 'running' %}stop{% else %}start{% endif %}">
+                        <i class="fas fa-{% if st == 'running' %}stop{% else %}play{% endif %}-circle"></i>
+                        <span>{% if st == 'running' %}Stop{% else %}Start{% endif %}</span>
+                    </button>
+                    {% endif %}
+
+                    {% if st == 'reinstalling' %}
+                    <a href="{{ url_for('vps_reinstalling', vps_id=vps.id) }}" class="action-btn-premium outline">
+                        <i class="fas fa-eye"></i><span>View Progress</span>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+            <div class="no-results" id="noResults"><i class="fas fa-search" style="font-size:2rem;opacity:.5;"></i><p>No VPS matches your search.</p></div>
+        {% else %}
+        <div class="empty-state-premium">
+            <div class="empty-icon-large"><i class="fas fa-server"></i></div>
+            <h3>No Virtual Private Servers</h3>
+            <p>You haven't created any VPS instances yet. Get started now!</p>
+            {% if current_user.is_admin %}
+            <a href="{{ url_for('admin_vps_create') }}" class="action-btn-premium primary" style="display:inline-flex;">
+                <i class="fas fa-plus-circle"></i><span>Create Your First VPS</span>
+            </a>
+            {% else %}
+            <p style="font-size:.875rem;">Contact an administrator to create a VPS for you.</p>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{# Expiring data as JSON (safe escaping, no Jinja inside JS) #}
+<script type="application/json" id="expiringData">{{ expiring|tojson }}</script>
+{% endblock %}
+
+{% block extra_js %}
+{# type="module" scripts are deferred automatically: they never block HTML parsing #}
+<script type="module">
+    const $  = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    /* ── View switch ── */
+    const grid = $('#vpsGrid');
+    function switchView(view) {
+        grid.classList.toggle('list-view', view === 'list');
+        $('#gridViewBtn').classList.toggle('active', view === 'grid');
+        $('#listViewBtn').classList.toggle('active', view === 'list');
+        try { localStorage.setItem('vpsView', view); } catch (_) {}
+    }
+    let saved = 'grid';
+    try { saved = localStorage.getItem('vpsView') || 'grid'; } catch (_) {}
+    switchView(saved);
+
+    /* ── Search + filter (debounced, only touches changed cards) ── */
+    const cards = $$('.vps-card');
+    const searchEl = $('#searchVPS');
+    const statusEl = $('#statusFilter');
+    const noResults = $('#noResults');
+    let t;
+    function filterVPS() {
+        const q = searchEl.value.trim().toLowerCase();
+        const s = statusEl.value;
+        let visible = 0;
+        for (const c of cards) {
+            const d = c.dataset;
+            const ok = (!q || d.name.includes(q) || d.ip.includes(q) || d.id.includes(q)) && (s === 'all' || d.status === s);
+            const display = ok ? '' : 'none';
+            if (c.style.display !== display) c.style.display = display;
+            if (ok) visible++;
+        }
+        if (noResults) noResults.style.display = (cards.length && !visible) ? 'block' : 'none';
+    }
+    searchEl?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(filterVPS, 120); });
+    statusEl?.addEventListener('change', filterVPS);
+
+    /* ── Expiring modal ── */
+    function showExpiringVPS() {
+        let list = [];
+        try { list = JSON.parse($('#expiringData').textContent); } catch (_) {}
+        if (!list.length) { showToast('No VPS expiring soon', 'info'); return; }
+        list.sort((a, b) => a.days_left - b.days_left);
+
+        const items = list.map(v => {
+            const cls   = v.is_expired ? 'critical' : (v.days_left <= 3 ? 'warning' : 'info');
+            const text  = v.is_expired ? 'EXPIRED' : (v.days_left === 0 ? v.hours_left + 'h left' : v.days_left + 'd left');
+            const badge = v.is_expired ? 'badge-danger' : (v.days_left <= 3 ? 'badge-warning' : 'badge-info');
+            return `
+            <div class="modal-expiring-item ${cls}">
+                <div class="modal-item-header">
+                    <div>
+                        <div class="modal-item-name">${esc(v.name)}</div>
+                        <div class="modal-item-container"><i class="fas fa-cube"></i> ${esc(v.container)}</div>
+                    </div>
+                    <span class="badge ${badge}">${text}</span>
+                </div>
+                <div class="modal-item-time"><i class="fas fa-clock"></i><span>Expires: ${esc(v.expires_at)}</span></div>
+                ${v.suspended ? '<div style="margin-bottom:.7rem;"><span class="badge badge-danger"><i class="fas fa-ban"></i> Suspended</span></div>' : ''}
+                <a href="/vps/${encodeURIComponent(v.id)}" class="action-btn-premium primary" style="flex:0 0 auto;min-width:auto;padding:.6rem 1rem;">
+                    <i class="fas fa-cog"></i><span>Manage</span>
+                </a>
+            </div>`;
+        }).join('');
+
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay';
+        modal.innerHTML = `
+            <div class="modal-content">
+                <h3><i class="fas fa-exclamation-triangle"></i><span>Expiring VPS (${list.length})</span></h3>
+                <p style="color:var(--text-muted);margin-bottom:1.25rem;">Contact an administrator to renew these VPS instances.</p>
+                <div class="modal-expiring-list">${items}</div>
+                <div class="modal-footer">
+                    <button type="button" class="action-btn-premium outline" data-close style="flex:0 0 auto;"><i class="fas fa-times"></i><span>Close</span></button>
+                </div>
+            </div>`;
+        const close = () => { modal.remove(); document.removeEventListener('keydown', onKey); };
+        const onKey = e => { if (e.key === 'Escape') close(); };
+        modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-close]')) close(); });
+        document.addEventListener('keydown', onKey);
+        document.body.appendChild(modal);
+    }
+
+    /* ── Start / Stop ── */
+    async function controlVPS(vpsId, action) {
+        if (!confirm('Are you sure you want to ' + action + ' this VPS?')) return;
+        showLoading();
+        try {
+            const res = await fetch('/vps/' + vpsId + '/control/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+            const result = await res.json();
+            if (result.success) {
+                showToast('VPS ' + action + (action === 'stop' ? 'ped' : 'ed') + ' successfully', 'success');
+                setTimeout(() => location.reload(), 1200);
+            } else {
+                showToast(result.error || 'Failed to ' + action + ' VPS', 'danger');
+            }
+        } catch (err) {
+            showToast('Network error: ' + err.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    /* ── Copy IP to clipboard ── */
+    async function copyIP(btn) {
+        const value = btn.dataset.value;
+        if (!value) return;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(value);
+            } else {
+                // Fallback for non-secure contexts / older browsers
+                const ta = document.createElement('textarea');
+                ta.value = value;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            const prevTooltip = btn.dataset.tooltip;
+            btn.classList.add('copied');
+            btn.dataset.tooltip = 'Copied!';
+            const icon = btn.querySelector('i');
+            icon.classList.remove('fa-copy');
+            icon.classList.add('fa-check');
+            if (typeof showToast === 'function') showToast('IP address copied to clipboard', 'success');
+            setTimeout(() => {
+                btn.classList.remove('copied');
+                btn.dataset.tooltip = prevTooltip;
+                icon.classList.remove('fa-check');
+                icon.classList.add('fa-copy');
+            }, 1500);
+        } catch (err) {
+            if (typeof showToast === 'function') showToast('Could not copy IP address', 'danger');
+            console.error('Copy failed:', err);
+        }
+    }
+
+    /* ── Event delegation (no inline onclick needed) ── */
+    document.addEventListener('click', e => {
+        const el = e.target.closest('[data-action], [data-view]');
+        if (!el) return;
+        if (el.dataset.view) return switchView(el.dataset.view);
+        switch (el.dataset.action) {
+            case 'refresh':       location.reload(); break;
+            case 'show-expiring': showExpiringVPS(); break;
+            case 'control':       controlVPS(el.dataset.id, el.dataset.cmd); break;
+            case 'copy-ip':       copyIP(el); break;
+        }
+    });
+
+    /* ── Live stats: parallel requests, paused when tab hidden ── */
+    const level = v => v > 80 ? 'danger' : v > 60 ? 'warning' : 'success';
+    function setMetric(card, sel, id, value) {
+        const el = card.querySelector(`${sel}[data-id="${id}"]`);
+        if (!el) return;
+        value = (value === undefined || value === null) ? NaN : Number(value);
+        if (!isFinite(value)) { if (!/%/.test(el.textContent)) el.textContent = 'N/A'; return; }   // unknown: never show a fake 0%
+        el.textContent = value.toFixed(1) + '%';
+        const bar = el.closest('.metric-row')?.querySelector('.progress-fill');
+        if (bar) { bar.style.width = Math.min(value, 100) + '%'; bar.className = 'progress-fill ' + level(value); }
+    }
+    async function refreshCard(card) {
+        const id = card.dataset.id;
+        try {
+            const res = await fetch('/vps/' + id + '/stats', { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data.success && data.stats) {
+                setMetric(card, '.vps-cpu',  id, data.stats.cpu);
+                setMetric(card, '.vps-ram',  id, data.stats.ram?.pct ?? ((data.stats.ram?.total > 0) ? data.stats.ram.used / data.stats.ram.total * 100 : undefined));
+                setMetric(card, '.vps-disk', id, data.stats.disk?.pct ?? parseFloat(data.stats.disk?.use_percent));
+                const fmtMB = v => { v = Number(v); if (!isFinite(v) || v <= 0) return null; return v >= 1024 ? (v / 1024).toFixed(2) + ' GB' : Math.round(v) + ' MB'; };
+                const r = data.stats.ram || {}, rd = card.querySelector('.vps-ram-d');
+                if (rd && fmtMB(r.total)) rd.textContent = (fmtMB(r.used) || '0 MB') + ' / ' + fmtMB(r.total);
+                const dk = data.stats.disk || {}, dd = card.querySelector('.vps-disk-d');
+                if (dd && (dk.total || dk.size)) dd.textContent = (dk.used || '0') + ' / ' + (dk.total || dk.size);
+            }
+        } catch (err) { console.error('Stats refresh error:', err); }
+    }
+    async function refreshAll() {
+        if (document.hidden) return;
+        const running = $$('.vps-card[data-status="running"]').filter(c => c.style.display !== 'none');
+        await Promise.allSettled(running.map(refreshCard));
+    }
+    if ($('.vps-card[data-status="running"]')) {
+        refreshAll();
+        let timer = setInterval(refreshAll, 10000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) { clearInterval(timer); }
+            else { refreshAll(); timer = setInterval(refreshAll, 10000); }
+        });
+    }
+</script>
+{% endblock %}

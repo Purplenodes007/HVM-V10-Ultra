@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+MODE="${1:-}"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [[ "$EUID" -ne 0 ]]; then
+    echo "Please run this installer as root."
+    exit 1
+fi
+
+if [[ "$MODE" != "panel" && "$MODE" != "node" ]]; then
+    echo "Usage: bash installer/install.sh panel|node"
+    exit 1
+fi
+
+if [[ ! -f /etc/os-release ]]; then
+    echo "Cannot identify operating system."
+    exit 1
+fi
+
+. /etc/os-release
+
+if [[ "$ID" != "ubuntu" || "$VERSION_ID" != "24.04" ]]; then
+    echo "This installer currently supports Ubuntu 24.04 only."
+    exit 1
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+
+echo "Updating package lists..."
+apt-get update
+apt-get install -y python3 python3-venv python3-pip curl ca-certificates
+
+if [[ "$MODE" == "panel" ]]; then
+    APP_DIR="/opt/hvm-panel"
+    ENV_FILE="/etc/hvm-panel.env"
+
+    if [[ -e "$APP_DIR" ]]; then
+        echo "Installation directory already exists: $APP_DIR"
+        echo "Nothing was overwritten. Back up or manually review it first."
+        exit 1
+    fi
+
+    if [[ ! -f "$REPO_DIR/panel/hvm.py" || ! -f "$REPO_DIR/panel/requirements.txt" ]]; then
+        echo "Panel source files are missing from the repository."
+        exit 1
+    fi
+
+    echo "Installing HVM Panel..."
+    install -d -m 755 "$APP_DIR"
+    cp -a "$REPO_DIR/panel/." "$APP_DIR/"
+
+    python3 -m venv "$APP_DIR/venv"
+    "$APP_DIR/venv/bin/pip" install --upgrade pip
+    "$APP_DIR/venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+
+    if [[ ! -e "$ENV_FILE" ]]; then
+        PANEL_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+        cat > "$ENV_FILE" <<ENV
+MAIN_ADMIN_USERNAME=admin
+MAIN_ADMIN_PASSWORD=admin123
+MAIN_ADMIN_EMAIL=admin@localhost
+SECRET_KEY=$PANEL_SECRET
+DATABASE_PATH=/opt/hvm-panel/hvm.db
+HOST=0.0.0.0
+PORT=5000
+DEBUG_MODE=False
+ENV
+        chmod 600 "$ENV_FILE"
+    else
+        echo "Existing environment file preserved: $ENV_FILE"
+    fi
+
+    # Add missing defaults without replacing existing settings.
+    grep -q '^MAIN_ADMIN_USERNAME=' "$ENV_FILE" || echo 'MAIN_ADMIN_USERNAME=admin' >> "$ENV_FILE"
+    grep -q '^MAIN_ADMIN_PASSWORD=' "$ENV_FILE" || echo 'MAIN_ADMIN_PASSWORD=admin123' >> "$ENV_FILE"
+    grep -q '^MAIN_ADMIN_EMAIL=' "$ENV_FILE" || echo 'MAIN_ADMIN_EMAIL=admin@localhost' >> "$ENV_FILE"
+    grep -q '^SECRET_KEY=' "$ENV_FILE" || echo "SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$ENV_FILE"
+    grep -q '^DATABASE_PATH=' "$ENV_FILE" || echo 'DATABASE_PATH=/opt/hvm-panel/hvm.db' >> "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+
+    # Ensure required panel environment settings exist.
+    grep -q '^MAIN_ADMIN_USERNAME=' "$ENV_FILE" || echo 'MAIN_ADMIN_USERNAME=admin' >> "$ENV_FILE"
+    grep -q '^MAIN_ADMIN_PASSWORD=' "$ENV_FILE" || echo 'MAIN_ADMIN_PASSWORD=admin123' >> "$ENV_FILE"
+    grep -q '^MAIN_ADMIN_EMAIL=' "$ENV_FILE" || echo 'MAIN_ADMIN_EMAIL=admin@localhost' >> "$ENV_FILE"
+    grep -q '^SECRET_KEY=' "$ENV_FILE" || echo "SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$ENV_FILE"
+    grep -q '^DATABASE_PATH=' "$ENV_FILE" || echo 'DATABASE_PATH=/opt/hvm-panel/hvm.db' >> "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+
+    cat > /etc/systemd/system/hvm-panel.service <<SERVICE
+[Unit]
+Description=HVM V10 Ultra Panel
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=$APP_DIR
+EnvironmentFile=-$ENV_FILE
+ExecStart=$APP_DIR/venv/bin/python $APP_DIR/hvm.py
+Restart=on-failure
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target
+SERVICE
+
+    systemctl daemon-reload
+    systemctl enable --now hvm-panel
+
+    echo
+    echo "HVM Panel installation completed."
+    echo "Service: hvm-panel"
+    echo "Directory: $APP_DIR"
+    echo "Environment: $ENV_FILE"
+    echo
+    echo "Check status: systemctl status hvm-panel"
+    echo "View logs: journalctl -u hvm-panel -f"
+    echo "Fresh-install default login: admin / admin123"
+    echo "Change the default password after your first login."
+
+elif [[ "$MODE" == "node" ]]; then
+    APP_DIR="/opt/hvm-node"
+    ENV_FILE="/etc/hvm-node.env"
+
+    if [[ -e "$APP_DIR" ]]; then
+        echo "Installation directory already exists: $APP_DIR"
+        echo "Nothing was overwritten."
+        exit 1
+    fi
+
+    if [[ ! -f "$REPO_DIR/node/node.py" || ! -f "$REPO_DIR/node/requirements.txt" ]]; then
+        echo "Node source files are missing from the repository."
+        exit 1
+    fi
+
+    if command -v lxc >/dev/null 2>&1; then
+        RUNTIME="LXC"
+    elif command -v incus >/dev/null 2>&1; then
+        RUNTIME="Incus"
+    else
+        echo "Neither LXC nor Incus was detected."
+        echo "Install and configure your container runtime before installing the node."
+        exit 1
+    fi
+
+    echo "Detected runtime: $RUNTIME"
+    echo "Installing HVM Node..."
+
+    install -d -m 755 "$APP_DIR"
+    cp -a "$REPO_DIR/node/." "$APP_DIR/"
+
+    python3 -m venv "$APP_DIR/venv"
+    "$APP_DIR/venv/bin/pip" install --upgrade pip
+    "$APP_DIR/venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+
+    if [[ ! -e "$ENV_FILE" ]]; then
+        NODE_KEY="$("$APP_DIR/venv/bin/python" -c 'import secrets; print(secrets.token_urlsafe(48))')"
+        cat > "$ENV_FILE" <<ENV
+HVM_NODE_API_KEY=$NODE_KEY
+HVM_NODE_PORT=8081
+ENV
+        chmod 600 "$ENV_FILE"
+    else
+        echo "Existing node environment file preserved."
+    fi
+
+    if ! grep -q '^HVM_NODE_API_KEY=.' "$ENV_FILE"; then
+        echo "ERROR: Node API key is missing from $ENV_FILE"
+        echo "No service was installed. Configure the key first."
+        exit 1
+    fi
+    grep -q '^HVM_NODE_PORT=' "$ENV_FILE" || echo 'HVM_NODE_PORT=8081' >> "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+
+    # Ensure the node API key exists before creating its service.
+    if ! grep -q '^HVM_NODE_API_KEY=.' "$ENV_FILE"; then
+        echo "ERROR: Node API key is missing from $ENV_FILE"
+        exit 1
+    fi
+    grep -q '^HVM_NODE_PORT=' "$ENV_FILE" || echo 'HVM_NODE_PORT=8081' >> "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+
+    cat > /etc/systemd/system/hvm-node.service <<SERVICE
+[Unit]
+Description=HVM V10 Ultra Node Agent
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=$APP_DIR
+EnvironmentFile=$ENV_FILE
+ExecStart=$APP_DIR/venv/bin/gunicorn --workers 1 --threads 8 --bind 0.0.0.0:8081 --timeout 0 node:app
+Restart=on-failure
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target
+SERVICE
+
+    systemctl daemon-reload
+    systemctl enable --now hvm-node
+
+    echo
+    echo "HVM Node installation completed."
+    echo "Runtime: $RUNTIME"
+    echo "Port: 8081"
+    echo "Service: hvm-node"
+    echo "API key file: $ENV_FILE"
+    echo
+    echo "Health check:"
+    curl -fsS http://127.0.0.1:8081/api/health || true
+    echo
+    echo "Check status: systemctl status hvm-node"
+    echo "View logs: journalctl -u hvm-node -f"
+    echo
+    echo "IMPORTANT: Restrict port 8081 to trusted panel IPs/private network."
+fi

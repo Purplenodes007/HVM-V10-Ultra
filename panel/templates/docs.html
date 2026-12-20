@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+
+{% block title %}Documentation · {{ panel_name }}{% endblock %}
+{% block header_title %}Documentation{% endblock %}
+
+{% block extra_css %}
+<style>
+    .dx { display:grid; grid-template-columns:250px minmax(0,1fr); gap:1.4rem; align-items:start; }
+    .dx-toc { position:sticky; top:calc(var(--header-height) + 14px); border:1px solid var(--border-color); background:var(--bg-secondary);
+              border-radius:16px; padding:.9rem; max-height:calc(100vh - var(--header-height) - 40px); overflow:auto; }
+    .dx-toc h4 { margin:.1rem .5rem .6rem; font-size:.7rem; letter-spacing:.09em; text-transform:uppercase; color:var(--text-muted); }
+    .dx-toc a { display:flex; align-items:center; gap:.6rem; padding:.5rem .65rem; border-radius:10px; color:var(--text-secondary);
+                text-decoration:none; font-size:.86rem; font-weight:600; }
+    .dx-toc a i { width:18px; text-align:center; color:var(--accent-primary); }
+    .dx-toc a:hover, .dx-toc a.on { background:rgba(var(--accent-primary-rgb), .12); color:var(--text-primary); }
+    .dx-main { min-width:0; }
+    .dx-hero { border-radius:20px; padding:2rem 1.8rem; margin-bottom:1.2rem; color:#fff; position:relative; overflow:hidden;
+               background:linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)); }
+    .dx-hero::after { content:''; position:absolute; right:-60px; top:-60px; width:220px; height:220px; border-radius:50%; background:rgba(255,255,255,.12); }
+    .dx-hero h1 { margin:0 0 .4rem; font-size:1.7rem; }
+    .dx-hero p { margin:0; opacity:.92; max-width:640px; line-height:1.6; }
+    .dx-search { width:100%; margin-bottom:1.2rem; padding:.75rem 1rem; border-radius:12px; border:1px solid var(--border-color);
+                 background:var(--bg-secondary); color:var(--text-primary); font-size:.95rem; }
+    .dx-search:focus { outline:none; border-color:var(--accent-primary); box-shadow:0 0 0 3px rgba(var(--accent-primary-rgb), .2); }
+    .dx-sec { border:1px solid var(--border-color); background:var(--bg-secondary); border-radius:18px; padding:1.4rem 1.5rem; margin-bottom:1.1rem; scroll-margin-top:calc(var(--header-height) + 14px); }
+    .dx-sec h2 { display:flex; align-items:center; gap:.65rem; margin:0 0 .8rem; font-size:1.2rem; }
+    .dx-sec h2 i { width:36px; height:36px; display:grid; place-items:center; border-radius:10px; font-size:.95rem; color:#fff;
+                   background:linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)); flex-shrink:0; }
+    .dx-sec h3 { margin:1.1rem 0 .4rem; font-size:.98rem; }
+    .dx-sec p, .dx-sec li { color:var(--text-secondary); line-height:1.7; font-size:.92rem; }
+    .dx-sec ul, .dx-sec ol { padding-left:1.2rem; margin:.4rem 0; }
+    .dx-sec code { background:var(--bg-tertiary); padding:.1rem .4rem; border-radius:6px; font-size:.84rem; }
+    .dx-sec pre { background:#0b0f16; color:#e6edf3; padding:.9rem 1rem; border-radius:12px; overflow-x:auto; font-size:.82rem; line-height:1.55; }
+    .dx-sec pre code { background:none; padding:0; color:inherit; }
+    .dx-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:.8rem; margin:.6rem 0; }
+    .dx-box { border:1px solid var(--border-color); background:var(--bg-tertiary); border-radius:14px; padding:.9rem 1rem; }
+    .dx-box b { display:block; margin-bottom:.25rem; color:var(--text-primary); }
+    .dx-box.yes { border-left:4px solid #10b981; } .dx-box.no { border-left:4px solid #ef4444; } .dx-box.tip { border-left:4px solid #f59e0b; }
+    .dx-tag { display:inline-block; padding:.12rem .55rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(var(--accent-primary-rgb), .15); color:var(--accent-primary); }
+    .dx-tag.get { background:rgba(16,185,129,.15); color:#10b981; } .dx-tag.post { background:rgba(59,130,246,.15); color:#3b82f6; }
+    .dx-tag.put { background:rgba(245,158,11,.15); color:#f59e0b; } .dx-tag.del { background:rgba(239,68,68,.15); color:#ef4444; }
+    .dx-ep { display:flex; align-items:center; gap:.6rem; padding:.45rem 0; border-bottom:1px dashed var(--border-color); font-size:.86rem; flex-wrap:wrap; }
+    .dx-ep code { flex:1; min-width:0; overflow-wrap:anywhere; }
+    .dx-ep span.d { color:var(--text-muted); font-size:.8rem; }
+    @media (max-width:980px) {
+        .dx { grid-template-columns:1fr; }
+        .dx-toc { position:static; max-height:none; display:flex; gap:.35rem; overflow-x:auto; padding:.55rem; }
+        .dx-toc h4 { display:none; }
+        .dx-toc a { flex-shrink:0; white-space:nowrap; }
+    }
+    @media (max-width:560px) { .dx-hero { padding:1.4rem 1.1rem; } .dx-hero h1 { font-size:1.3rem; } .dx-sec { padding:1.05rem 1rem; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dx">
+    <nav class="dx-toc" id="dxToc">
+        <h4>Contents</h4>
+        <a href="#start"><i class="fas fa-rocket"></i>Getting started</a>
+        <a href="#types"><i class="fas fa-layer-group"></i>VPS types</a>
+        <a href="#manage"><i class="fas fa-sliders"></i>Managing a VPS</a>
+        <a href="#console"><i class="fas fa-terminal"></i>Console &amp; SSH</a>
+        <a href="#ipv4"><i class="fas fa-globe"></i>Public IPv4</a>
+        <a href="#ports"><i class="fas fa-arrows-left-right"></i>Port forwarding</a>
+        <a href="#backup"><i class="fas fa-camera"></i>Snapshots &amp; backups</a>
+        <a href="#admin"><i class="fas fa-user-shield"></i>Admin tools</a>
+        <a href="#proxmox"><i class="fas fa-cubes"></i>Proxmox</a>
+        <a href="#api"><i class="fas fa-code"></i>API</a>
+        <a href="#limits"><i class="fas fa-circle-info"></i>Can / can't do</a>
+        <a href="#fix"><i class="fas fa-screwdriver-wrench"></i>Troubleshooting</a>
+    </nav>
+
+    <div class="dx-main">
+        <div class="dx-hero">
+            <h1><i class="fas fa-book-open"></i> {{ panel_name }} Documentation</h1>
+            <p>Everything about the panel in one place: creating and managing VPS (LXC, KVM, Proxmox), public IPv4, consoles, port forwarding, backups, administration and the API.</p>
+        </div>
+        <input class="dx-search" id="dxSearch" type="search" placeholder="Search the documentation…" autocomplete="off">
+
+        <section class="dx-sec" id="start">
+            <h2><i class="fas fa-rocket"></i> Getting started</h2>
+            <ol>
+                <li>Sign in and open <b>My VPS</b> from the sidebar. Every VPS you own is a card showing status, CPU, RAM and disk.</li>
+                <li>Click a VPS to open its page: start, stop, restart, reinstall, console, snapshots, ports and statistics are all there.</li>
+                <li>Pick your own button colour in <b>Profile → Button Color</b>; it is applied everywhere.</li>
+                <li>Admins create servers from <b>Admin → VPS → Create</b>: choose the owner, node, OS, CPU / RAM / disk and the virtualisation type.</li>
+            </ol>
+            <div class="dx-box tip"><b>Root password</b>The panel generates a strong root password when the VPS is installed. It works over SSH straight away; you can change it from the VPS page.</div>
+        </section>
+
+        <section class="dx-sec" id="types">
+            <h2><i class="fas fa-layer-group"></i> VPS types</h2>
+            <div class="dx-cols">
+                <div class="dx-box"><b>LXC container</b>Light and very fast, shares the host kernel. Best for web servers, bots, game servers (Minecraft), Docker-free apps.</div>
+                <div class="dx-box"><b>KVM (shared kernel)</b>An LXC container with privileged mode and <code>/dev/kvm</code> passed in, so you can run virtual machines or nested tools inside it.</div>
+                <div class="dx-box"><b>KVM VM (real VM)</b>A full virtual machine with its own kernel. Supports a custom hardware profile (board name, vendor, CPU model, machine type).</div>
+                <div class="dx-box"><b>Proxmox guests</b>LXC or QEMU guests created on a connected Proxmox node or cluster.</div>
+            </div>
+            <p>The admin node list shows a <span class="dx-tag">KVM supported</span> badge when a node has <code>/dev/kvm</code>. Without it VMs still start but run slowly (software emulation). Admins can switch a container between LXC and KVM with the <b>KVM</b> tick in <i>VPS Edit</i>.</p>
+            <p>Supported systems: Ubuntu, Debian, Alpine, Arch, Fedora, openSUSE, <b>Rocky Linux 8/9/10</b>, <b>AlmaLinux 8/9/10</b>, <b>CentOS Stream 9/10</b> and more. OS icons can be uploaded in <b>Admin → OS Icons</b>.</p>
+        </section>
+
+        <section class="dx-sec" id="manage">
+            <h2><i class="fas fa-sliders"></i> Managing a VPS</h2>
+            <div class="dx-cols">
+                <div class="dx-box yes"><b>You can</b>Start, stop, restart, reinstall with another OS, change the root password, view live CPU / RAM / disk graphs, open the web console, create snapshots, forward ports, open the file manager.</div>
+                <div class="dx-box yes"><b>Admins can also</b>Resize CPU / RAM / disk, suspend or unsuspend, set an expiry date, whitelist, move a VPS to another node, set its public IPv4, enable KVM, delete.</div>
+            </div>
+            <h3>Expiry &amp; whitelist</h3>
+            <p>A VPS with auto-suspend has an expiry date; once it passes the VPS is suspended until renewed. A <b>whitelisted</b> VPS (★) never expires and is never auto-suspended; it is shown as <i>Whitelisted – No expiry</i>.</p>
+            <h3>Reinstall</h3>
+            <p>Reinstall wipes the disk and installs the chosen OS. The progress page shows each step; your IPv4 and port forwards are restored afterwards.</p>
+        </section>
+
+        <section class="dx-sec" id="console">
+            <h2><i class="fas fa-terminal"></i> Console &amp; SSH</h2>
+            <p>The web console opens a real terminal in the browser (xterm). It works on phones too: a key bar gives you Esc, Tab, Ctrl, arrows and common symbols; use the +/− buttons to change the font size.</p>
+            <ul>
+                <li>The console first tries the VPS SSH forward; if that is not reachable from the panel it falls back to the VPS internal address.</li>
+                <li>If it cannot connect, fill in host, port, user and password in the form above the terminal and press <b>Connect</b>.</li>
+                <li>Tools like <code>neofetch</code>, <code>htop</code> and <code>nano</code> work; the terminal size is re-sent right after connecting.</li>
+            </ul>
+            <h3>SSH link (sshx) from Quick Actions</h3>
+            <p>The <b>SSH</b> button on the VPS page installs <code>sshx</code> inside the VPS (<code>curl -sSf https://sshx.io/get | sh</code>) and shows a share link. Open the link in any browser to get a terminal. This works for LXD, KVM and Proxmox VPS (Proxmox guests are reached over SSH with the stored root password).</p>
+            <p>Proxmox VPS can also use the built-in web terminal (xterm.js) from the <b>Console</b> button; host, user root and password are filled in automatically. If the panel cannot reach the guest's private network, run <code>ip route add 10.10.10.0/24 via &lt;PROXMOX_HOST_IP&gt;</code> on the panel server.</p>
+            <p>Admins also have a <b>node console</b> (Admin → Nodes → Console): a root shell on the node host.</p>
+        </section>
+
+        <section class="dx-sec" id="ipv4">
+            <h2><i class="fas fa-globe"></i> Public IPv4</h2>
+            <div class="dx-cols">
+                <div class="dx-box"><b>Direct (routed) IPv4</b>For servers where the extra IPv4 is routed to the machine. Choose <i>Direct IPv4</i> when creating the VPS and type the IP.</div>
+                <div class="dx-box"><b>AWS Elastic IP</b>Choose <i>AWS Public IPv4</i>, enter the Elastic IP and its secondary private IP. The panel adds NAT rules so <code>curl ifconfig.me</code> inside the VPS shows that IP.</div>
+                <div class="dx-box"><b>Oracle Cloud</b>Choose <i>Oracle</i>, enter the reserved public IP and the secondary private IP added to the VNIC. Same NAT routing as AWS.</div>
+                <div class="dx-box"><b>Azure</b>Choose <i>Azure</i>, enter the public IP and the secondary private IP on the NIC. Same NAT routing as AWS.</div>
+                <div class="dx-box"><b>Proxmox guests</b>Tick <i>Configure routed public IPv4</i> when creating a Proxmox LXC/KVM VPS (AWS, Oracle or Azure). Then open the VPS page, <i>Routed public IPv4</i> card, copy the command and run it as root on the Proxmox host. Inbound and outbound NAT survive reboots.</div>
+            </div>
+            <p>All modes (Direct, AWS, Oracle, Azure) can be used on the same panel. After the IP is attached the VPS gets <code>eth1</code> with the address and the panel runs a network self-test (ping, DNS, HTTP) so <code>apt update</code> works. Look for <code>[NET-CHECK]</code> in the panel log.</p>
+        </section>
+
+        <section class="dx-sec" id="ports">
+            <h2><i class="fas fa-arrows-left-right"></i> Port forwarding</h2>
+            <p>Forward a host port to a port inside your VPS (SSH, HTTP, Minecraft 25565, …). Open <b>Ports</b> in the sidebar, pick the VPS, the inside port and the protocol (TCP, UDP or both).</p>
+            <p>Admins can create up to 500 forwards at once with <b>Bulk Port Forward</b>; ports already in use are skipped automatically.</p>
+        </section>
+
+        <section class="dx-sec" id="backup">
+            <h2><i class="fas fa-camera"></i> Snapshots &amp; backups</h2>
+            <ul>
+                <li>Create, restore and delete snapshots from the VPS page. Container snapshots can be downloaded and re-uploaded to restore a VPS.</li>
+                <li>Real VM (KVM VM) snapshots can be created and restored but not downloaded.</li>
+                <li>Admins can manage backups from <b>Admin → Backups</b>.</li>
+            </ul>
+        </section>
+
+        <section class="dx-sec" id="admin">
+            <h2><i class="fas fa-user-shield"></i> Admin tools</h2>
+            <div class="dx-cols">
+                <div class="dx-box"><b>Users</b>Create, edit, delete users and give admin rights.</div>
+                <div class="dx-box"><b>Nodes</b>Add remote servers, see KVM support, reset the circuit breaker, regenerate keys, open the node console.</div>
+                <div class="dx-box"><b>OS Icons</b>Upload a PNG, JPG, GIF, WEBP or SVG (up to 5 MB) for each operating system.</div>
+                <div class="dx-box"><b>Settings</b>Site name, logo, e-mail (SMTP), maintenance mode, limits and defaults.</div>
+                <div class="dx-box"><b>Logs &amp; System</b>Activity log, panel log, CPU / RAM / disk of the host.</div>
+                <div class="dx-box"><b>API Management</b>Create API keys for scripts and billing systems.</div>
+            </div>
+        </section>
+
+        <section class="dx-sec" id="proxmox">
+            <h2><i class="fas fa-cubes"></i> Proxmox</h2>
+            <p>Add a Proxmox node with its API token. When you create a Proxmox container the panel checks whether the chosen template exists on that node. If it does not, it is <b>downloaded automatically inside Proxmox</b> (to the node's template storage) before the guest is created — also on cluster nodes. QEMU guests are cloned from a VM template with cloud-init for hostname, password and network.</p>
+        </section>
+
+        <section class="dx-sec" id="api">
+            <h2><i class="fas fa-code"></i> API</h2>
+            <p>Create a key in <b>Admin → API Management</b> and send it in the <code>X-API-Key</code> header. Base URL: <code>/api/v1</code>. Add <code>?format=json</code> to <code>/api/v1/docs</code> for the machine-readable version.</p>
+            <pre><code>curl -H "X-API-Key: YOUR_KEY" https://your-panel/api/v1/vps
+curl -X POST -H "X-API-Key: YOUR_KEY" https://your-panel/api/v1/vps/1/restart</code></pre>
+            <div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/vps</code><span class="d">list VPS</span></div>
+                <div class="dx-ep"><span class="dx-tag post">POST</span><code>/vps</code><span class="d">create VPS</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/vps/&lt;id&gt;</code><span class="d">details</span></div>
+                <div class="dx-ep"><span class="dx-tag post">POST</span><code>/vps/&lt;id&gt;/start | stop | restart</code><span class="d">power</span></div>
+                <div class="dx-ep"><span class="dx-tag post">POST</span><code>/vps/&lt;id&gt;/suspend | unsuspend | resize | execute</code><span class="d">admin</span></div>
+                <div class="dx-ep"><span class="dx-tag del">DEL</span><code>/vps/&lt;id&gt;</code><span class="d">delete</span></div>
+                <div class="dx-ep"><span class="dx-tag post">POST</span><code>/vps/bulk/start | bulk/stop</code><span class="d">bulk power</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/vps/&lt;id&gt;/password</code><span class="d">read / <span class="dx-tag put">PUT</span> set root password</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/users</code><span class="d">users — POST / PUT / DELETE on /users[/id]</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/nodes</code><span class="d">nodes — POST / PUT / DELETE on /nodes[/id]</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/ports</code><span class="d">list — <span class="dx-tag post">POST</span> create, <span class="dx-tag del">DEL</span> /ports/&lt;id&gt;</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/system/info | /system/stats | /stats/overview</code><span class="d">system</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/settings[/key]</code><span class="d">settings — PUT to change</span></div>
+                <div class="dx-ep"><span class="dx-tag post">POST</span><code>/maintenance/enable | disable</code><span class="d">maintenance mode</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/notifications</code><span class="d">+ /notifications/&lt;id&gt;/read, /read-all</span></div>
+                <div class="dx-ep"><span class="dx-tag get">GET</span><code>/activity</code><span class="d">activity log</span></div>
+            </div>
+        </section>
+
+        <section class="dx-sec" id="limits">
+            <h2><i class="fas fa-circle-info"></i> What the panel can and can't do</h2>
+            <div class="dx-cols">
+                <div class="dx-box yes"><b>Can</b>
+                    <ul><li>LXC, KVM (shared) and real KVM VMs on LXD</li><li>Proxmox LXC / QEMU guests with automatic template download</li><li>Direct and AWS public IPv4</li><li>Web console on desktop and mobile</li><li>Port forwarding, bulk ports</li><li>Snapshots, reinstall, resize, migrate</li><li>Users, API keys, maintenance mode, activity log</li></ul></div>
+                <div class="dx-box no"><b>Can't</b>
+                    <ul><li>Run KVM VMs at full speed on a host without <code>/dev/kvm</code> (nested virtualisation off)</li><li>Use an AWS Elastic IP that is not associated with a secondary private IP of the server</li><li>Download snapshots of real VMs</li><li>Forward ports to 127.0.0.1 of a VM from the host (VM forwards are external only)</li><li>Change a VPS between LXC and KVM VM without reinstall (LXC ↔ KVM shared is possible)</li></ul></div>
+            </div>
+        </section>
+
+        <section class="dx-sec" id="fix">
+            <h2><i class="fas fa-screwdriver-wrench"></i> Troubleshooting</h2>
+            <h3>Server error (HTTP 403)</h3>
+            <p>"Access denied" – the VPS is not yours. "VPS is suspended" – renew or unsuspend it. "Admin access required" – the page is admin-only.</p>
+            <h3><code>apt update</code> stuck at 0% [Working]</h3>
+            <p>Re-attach the IPv4 (remove and add again) so the panel re-applies the network fix, then check the panel log for <code>[NET-CHECK]</code>.</p>
+            <h3>KVM VM does not start</h3>
+            <p>Open the VPS log; the panel retries with simpler hardware profiles and prints a <code>QEMU said:</code> line with the real reason. Check that the node shows <i>KVM supported</i>.</p>
+            <h3>Useful commands on the server</h3>
+            <pre><code>systemctl status hvm
+journalctl -u hvm -f
+lxc list
+lxc info NAME --show-log</code></pre>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var secs = Array.prototype.slice.call(document.querySelectorAll('.dx-sec'));
+    var links = Array.prototype.slice.call(document.querySelectorAll('#dxToc a'));
+    document.getElementById('dxSearch').addEventListener('input', function () {
+        var q = this.value.trim().toLowerCase();
+        secs.forEach(function (s) { s.style.display = (!q || s.textContent.toLowerCase().indexOf(q) !== -1) ? '' : 'none'; });
+    });
+    if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (es) {
+            es.forEach(function (e) {
+                if (e.isIntersecting) links.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id); });
+            });
+        }, { rootMargin: '-20% 0px -70% 0px' });
+        secs.forEach(function (s) { io.observe(s); });
+    }
+})();
+</script>
+{% endblock %}

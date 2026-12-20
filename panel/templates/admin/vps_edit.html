@@ -1,0 +1,637 @@
+{% extends "base.html" %}
+
+{% block title %}Edit VPS: {{ vps.hostname or vps.container_name }} - {{ panel_name }}{% endblock %}
+
+{% block header_title %}Edit VPS{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumb">
+    <a href="{{ url_for('dashboard') }}" class="breadcrumb-item">Dashboard</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_dashboard') }}" class="breadcrumb-item">Admin</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <a href="{{ url_for('admin_vps') }}" class="breadcrumb-item">VPS</a>
+    <span class="breadcrumb-separator"><i class="fas fa-chevron-right"></i></span>
+    <span class="breadcrumb-item active">{{ vps.hostname or vps.container_name }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- VPS Header -->
+<div class="card" style="margin-bottom: 1.5rem;">
+    <div style="display: flex; align-items: center; gap: 1rem;">
+        <div class="user-avatar" style="width: 48px; height: 48px; background: linear-gradient(135deg, var(--accent-primary), var(--accent-primary-hover));">
+            <i class="fas fa-server" style="font-size: 1.25rem;"></i>
+        </div>
+        <div>
+            <h2 style="font-size: 1.25rem;">{{ vps.hostname or vps.container_name }}</h2>
+            <div style="color: var(--text-muted); font-size: 0.875rem;">Container: {{ vps.container_name }}</div>
+        </div>
+        <div style="margin-left: auto;">
+            <div class="status-indicator">
+                <span class="status-dot {% if vps.suspended %}suspended{% elif vps.status == 'running' %}running{% else %}stopped{% endif %}"></span>
+                <span>{% if vps.suspended %}Suspended{% else %}{{ vps.status|title }}{% endif %}</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Form -->
+<div class="card ipx-card" style="margin-bottom:1.25rem;">
+    <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-globe"></i> Public IPv4</h3>
+        <span class="ipx-pill {{ 'on' if vps.ip_address else '' }}">{{ vps.ip_address or 'None' }}</span>
+    </div>
+    <div class="ipx-body">
+        <div class="ipx-tabs">
+            <button type="button" class="ipx-tab active" data-t="direct"><i class="fas fa-network-wired"></i> Direct</button>
+            <button type="button" class="ipx-tab" data-t="aws"><i class="fab fa-aws"></i> AWS</button>
+            <button type="button" class="ipx-tab" data-t="oracle"><i class="fas fa-cloud"></i> Oracle</button>
+            <button type="button" class="ipx-tab" data-t="azure"><i class="fab fa-microsoft"></i> Azure</button>
+        </div>
+        <div class="ipx-fields">
+            <input id="ipxPub" class="form-control" placeholder="Public IPv4, e.g. 162.141.0.29" value="{{ vps.ip_address or '' }}">
+            <input id="ipxSec" class="form-control" style="display:none" placeholder="Secondary private IPv4 on the cloud NIC, e.g. 172.31.5.20">
+        </div>
+        <small id="ipxHint" style="color:var(--text-muted);display:block;margin:.5rem 0 .9rem;">Direct: the IP is routed straight to the VPS. The VPS must be running.</small>
+        <div class="ipx-actions">
+            <button type="button" class="btn btn-primary" onclick="ipxApply()"><i class="fas fa-plug"></i> {{ 'Change IPv4' if vps.ip_address else 'Add IPv4' }}</button>
+            {% if vps.ip_address %}<button type="button" class="btn btn-outline" style="border-color:var(--accent-danger);color:var(--accent-danger);" onclick="ipxRemove()"><i class="fas fa-ban"></i> Remove IPv4</button>{% endif %}
+        </div>
+    </div>
+</div>
+<style>
+.ipx-card{border-radius:18px;overflow:hidden}
+.ipx-pill{padding:.25rem .75rem;border-radius:999px;font-size:.78rem;font-weight:700;background:var(--bg-tertiary);color:var(--text-muted)}
+.ipx-pill.on{background:rgba(16,185,129,.15);color:#10b981}
+.ipx-body{padding:1.1rem 1.25rem 1.25rem}
+.ipx-tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.8rem}
+.ipx-tab{flex:1;min-width:110px;padding:.55rem .8rem;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-tertiary);color:var(--text-secondary);cursor:pointer;font-weight:600;font-size:.85rem;transition:.2s}
+.ipx-tab:hover{border-color:var(--accent-primary)}
+.ipx-tab.active{background:linear-gradient(135deg,var(--accent-primary),var(--accent-secondary,#8b5cf6));border-color:transparent;color:#fff;box-shadow:0 8px 20px -10px rgba(99,102,241,.8)}
+.ipx-fields{display:grid;gap:.6rem}
+.ipx-actions{display:flex;gap:.6rem;flex-wrap:wrap}
+.card{border-radius:18px}.form-control{border-radius:12px}
+@media(max-width:600px){.ipx-actions .btn{flex:1}}
+</style>
+<script>
+let ipxType='direct';
+document.querySelectorAll('.ipx-tab').forEach(b=>b.addEventListener('click',()=>{
+  ipxType=b.dataset.t;
+  document.querySelectorAll('.ipx-tab').forEach(x=>x.classList.toggle('active',x===b));
+  const cloud=ipxType!=='direct', N={aws:'AWS',oracle:'Oracle Cloud',azure:'Azure'}[ipxType];
+  document.getElementById('ipxSec').style.display=cloud?'':'none';
+  document.getElementById('ipxHint').textContent=cloud?(N+': enter the public IP and the secondary private IPv4 it is attached to on the instance NIC. NAT is set up automatically.'):'Direct: the IP is routed straight to the VPS. The VPS must be running.';
+}));
+async function ipxCall(body){
+  try{
+    const r=await fetch('/vps/{{ vps.id }}/ip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const t=await r.text(); let d; try{d=JSON.parse(t)}catch(e){d={success:false,error:'Server error (HTTP '+r.status+')'}}
+    if(d.success){ if(typeof showToast==='function') showToast(d.message||'Done','success'); setTimeout(()=>location.reload(),1200); }
+    else alert(d.error||'Failed');
+  }catch(e){alert('Failed: '+e.message);}
+}
+function ipxApply(){
+  const ip=document.getElementById('ipxPub').value.trim(), sec=document.getElementById('ipxSec').value.trim();
+  if(!ip){alert('Enter the public IPv4');return;}
+  if(ipxType!=='direct'&&!sec){alert('Enter the secondary private IPv4');return;}
+  ipxCall({ip_address:ip,ip_type:ipxType,private_ip:ipxType==='direct'?null:sec});
+}
+function ipxRemove(){ if(confirm('Remove the public IPv4 from this VPS?')) ipxCall({ip_address:''}); }
+</script>
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">
+            <i class="fas fa-edit"></i>
+            VPS Configuration
+        </h3>
+    </div>
+
+    <form method="POST" action="{{ url_for('admin_vps_edit', vps_id=vps.id) }}">
+        <div class="grid grid-2">
+            <div class="form-group">
+                <label class="form-label">Owner</label>
+                <select name="user_id" class="form-control" required>
+                    {% for user in users %}
+                    <option value="{{ user.id }}" {% if user.id == vps.user_id %}selected{% endif %}>
+                        {{ user.username }} ({{ user.email }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Node</label>
+                <select name="node_id" class="form-control" required>
+                    {% for node in nodes %}
+                    <option value="{{ node.id }}" {% if node.id == vps.node_id %}selected{% endif %}>
+                        {{ node.name }} ({{ node.location }})
+                    </option>
+                    {% endfor %}
+                </select>
+                <small style="color: var(--text-muted);">Changing node will migrate the VPS</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Hostname</label>
+                <input type="text" name="hostname" class="form-control" value="{{ vps.hostname or vps.container_name }}" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Operating System</label>
+                <select name="os_version" class="form-control">
+                    {% for os in os_options %}
+                    <option value="{{ os.value }}" {% if os.value == vps.os_version %}selected{% endif %}>
+                        {{ os.label }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <small style="color: var(--text-muted);">Changing OS will reinstall the VPS</small>
+            </div>
+
+            {% if vps_kind in ['lxc', 'kvm'] %}
+            <div class="form-group" style="grid-column:1 / -1;">
+                <input type="hidden" name="kvm_form" value="1">
+                <label style="display:flex;align-items:flex-start;gap:.75rem;padding:1rem;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-secondary);cursor:pointer;">
+                    <input type="checkbox" name="kvm_enabled" {% if vps_kind == 'kvm' %}checked{% endif %} style="width:20px;height:20px;margin-top:.15rem;accent-color:var(--accent-primary);">
+                    <span>
+                        <strong><i class="fas fa-microchip" style="color:var(--accent-primary);"></i> KVM (/dev/kvm)</strong><br>
+                        <small style="color:var(--text-muted);">Tick and save to add <code>/dev/kvm</code> to this VPS (shared-kernel KVM, nested virtualization enabled). Untick to remove it. A running VPS is restarted to apply it. The host must support KVM.</small>
+                    </span>
+                </label>
+            </div>
+            {% endif %}
+
+            <div class="form-group">
+                <label class="form-label">CPU Cores</label>
+                <input type="number" name="cpu" class="form-control" value="{{ vps.cpu }}" min="1" max="64" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">RAM (GB)</label>
+                <input type="number" name="ram" class="form-control" value="{{ vps.ram|replace('GB','') }}" min="1" max="128" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Disk (GB)</label>
+                <input type="number" name="disk" class="form-control" value="{{ vps.storage|replace('GB','') }}" min="5" max="2000" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Current IP</label>
+                <input type="text" class="form-control" value="{{ vps.ip_address or 'No public IPv4' }}" readonly>
+                <input type="hidden" name="ip_address" value="{{ vps.ip_address or '' }}">
+                <small style="color:var(--text-muted);">Change it from the Public IPv4 card above.</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">IP Alias (Display)</label>
+                <input type="text" name="ip_alias" class="form-control" value="{{ vps.ip_alias or '' }}" placeholder="e.g., vps1.example.com">
+            </div>
+        </div>
+
+        <!-- Bandwidth Quota -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-secondary); border-radius: var(--border-radius-sm); border: 1px solid var(--border-color);">
+            <h4 style="margin-bottom: 1rem;"><i class="fas fa-database"></i> Bandwidth Quota</h4>
+            <div class="grid grid-2">
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label"><i class="fas fa-database"></i> Bandwidth Quota (GB)</label>
+                    <input type="number" name="bandwidth_quota_gb" class="form-control" value="{{ vps.get('bandwidth_quota_gb', 0) }}" min="0" max="10000" placeholder="0 = Unlimited">
+                    <small style="color: var(--text-muted);">Total bandwidth limit in GB (0 = unlimited)</small>
+                </div>
+                <div style="display: flex; flex-direction: column; justify-content: center;">
+                    <div style="margin-bottom: 0.5rem;">
+                        <span style="color: var(--text-muted);">Current Usage:</span>
+                        <span style="font-weight: 600;">{{ (vps.get('bandwidth_used_gb', 0)|round(2)|string + ' GB') if vps.get('bandwidth_used_gb', 0) else '0 GB' }}</span>
+                    </div>
+                    {% if vps.get('bandwidth_quota_gb', 0) > 0 %}
+                    <div style="margin-bottom: 0.5rem;">
+                        <span style="color: var(--text-muted);">Usage Percentage:</span>
+                        {% set usage_percent = ((vps.get('bandwidth_used_gb', 0) or 0) / vps.get('bandwidth_quota_gb', 1) * 100) if vps.get('bandwidth_quota_gb', 0) > 0 else 0 %}
+                        <span style="font-weight: 600; color: {% if usage_percent > 90 %}var(--accent-danger){% elif usage_percent > 75 %}var(--accent-warning){% else %}var(--accent-success){% endif %};">{{ usage_percent|round(1) }}%</span>
+                    </div>
+                    {% endif %}
+                    <div>
+                        <span style="color: var(--text-muted);">Last Reset:</span>
+                        <span style="font-weight: 600;">{{ vps.get('bandwidth_reset_date')|relative_time if vps.get('bandwidth_reset_date') else 'Never' }}</span>
+                    </div>
+                </div>
+            </div>
+            <div style="margin-top: 1rem; padding: 1rem; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 8px;">
+                <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
+                    <i class="fas fa-info-circle" style="color: var(--accent-info);"></i>
+                    <strong>Bandwidth Quota Information</strong>
+                </div>
+                <ul style="margin: 0; padding-left: 1.5rem; font-size: 0.875rem; color: var(--text-secondary);">
+                    <li>Bandwidth quota limits total data transfer (upload + download)</li>
+                    <li>VPS will be monitored and may be suspended when quota is exceeded</li>
+                    <li>Usage is tracked from container network interface statistics</li>
+                    <li>Changes will be applied immediately if the VPS is running</li>
+                    <li>Set quota to 0 for unlimited bandwidth</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Port Allocation (shown when changing owner) -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-secondary); border-radius: var(--border-radius-sm); border: 1px solid var(--border-color);">
+            <h4 style="margin-bottom: 1rem;"><i class="fas fa-plug"></i> Port Allocation</h4>
+            <div class="grid grid-2">
+                <div>
+                    <div style="margin-bottom: 0.5rem;">
+                        <span style="color: var(--text-muted);">Current Owner Allocation:</span>
+                        <span style="font-weight: 600;">{{ current_user_used }} / {{ current_user_allocation }} ports used</span>
+                    </div>
+                    <div style="margin-bottom: 0.5rem;">
+                        <span style="color: var(--text-muted);">VPS Port Forwards:</span>
+                        <span style="font-weight: 600;">{{ vps_forwards|length }} ports</span>
+                    </div>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label">Additional Ports for New Owner</label>
+                    <input type="number" name="additional_ports" class="form-control" value="0" min="0" max="100" placeholder="0">
+                    <small style="color: var(--text-muted);">Extra ports to allocate if changing owner (in addition to transferred ports)</small>
+                </div>
+            </div>
+
+            {% if vps_forwards %}
+            <div style="margin-top: 1rem;">
+                <h5 style="margin-bottom: 0.75rem; font-size: 0.875rem; color: var(--text-secondary);">Current Port Forwards (will be transferred to new owner)</h5>
+                <div style="max-height: 200px; overflow-y: auto;">
+                    <table class="table" style="font-size: 0.875rem;">
+                        <thead>
+                            <tr>
+                                <th>VPS Port</th>
+                                <th>Host Port</th>
+                                <th>Protocol</th>
+                                <th>Description</th>
+                                <th>Hits</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for forward in vps_forwards %}
+                            <tr>
+                                <td><span class="badge badge-info">{{ forward.vps_port }}</span></td>
+                                <td><span class="badge badge-success">{{ forward.host_port }}</span></td>
+                                <td>
+                                    {% if 'tcp' in forward.protocol and 'udp' in forward.protocol %}
+                                        <span class="badge badge-info" style="margin-right: 0.25rem;">TCP</span>
+                                        <span class="badge badge-success">UDP</span>
+                                    {% else %}
+                                        <span class="badge">{{ forward.protocol|upper }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ forward.description or '-' }}</td>
+                                <td>{{ forward.hits }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% else %}
+            <div style="margin-top: 1rem; padding: 1rem; background: var(--bg-tertiary); border-radius: 8px; text-align: center; color: var(--text-secondary);">
+                <i class="fas fa-info-circle"></i> No port forwards configured for this VPS
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Current Status -->
+        <div style="margin: 1.5rem 0; padding: 1rem; background-color: var(--bg-tertiary); border-radius: var(--border-radius-sm);">
+            <h4 style="margin-bottom: 1rem;">Current Configuration</h4>
+            <div style="display: flex; gap: 2rem; flex-wrap: wrap;">
+                <div>
+                    <span style="color: var(--text-muted);">Created:</span>
+                    <span>{{ vps.created_at|relative_time }}</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted);">Last Started:</span>
+                    <span>{{ vps.last_started|relative_time if vps.last_started else 'Never' }}</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted);">Whitelisted:</span>
+                    <span>{{ 'Yes' if vps.whitelisted else 'No' }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Suspension History -->
+        {% if vps.suspension_history %}
+        <div style="margin-bottom: 1.5rem;">
+            <h4 style="margin-bottom: 1rem;">Suspension History</h4>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Reason</th>
+                            <th>By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for entry in vps.suspension_history %}
+                        <tr>
+                            <td>{{ entry.time|relative_time }}</td>
+                            <td>{{ entry.reason }}</td>
+                            <td>{{ entry.by }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Actions -->
+        <div style="display: flex; gap: 1rem; justify-content: space-between; flex-wrap: wrap;">
+            <div style="display: flex; gap: 0.5rem;">
+                {% if not vps.whitelisted %}
+                    {% if vps.suspended %}
+                    <button type="button" class="btn btn-success" onclick="unsuspendVPS()">
+                        <i class="fas fa-check"></i> Unsuspend VPS
+                    </button>
+                    {% else %}
+                    <button type="button" class="btn btn-warning" onclick="suspendVPS()">
+                        <i class="fas fa-ban"></i> Suspend VPS
+                    </button>
+                    {% endif %}
+                {% endif %}
+
+                <button type="button" class="btn btn-outline" onclick="toggleWhitelist()">
+                    <i class="fas fa-{{ 'check-circle' if vps.whitelisted else 'circle' }}"></i>
+                    {{ 'Remove from Whitelist' if vps.whitelisted else 'Add to Whitelist' }}
+                </button>
+
+                <button type="button" class="btn" onclick="showMigrateModal()" style="background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: none;">
+                    <i class="fas fa-exchange-alt"></i> Migrate VPS
+                </button>
+            </div>
+
+            <div style="display: flex; gap: 0.5rem;">
+                <a href="{{ url_for('admin_vps') }}" class="btn btn-outline">
+                    Cancel
+                </a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i> Save Changes
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Migration Modal -->
+<div id="migrateModal" class="modal-overlay" style="display: none;">
+    <div class="modal-content" style="max-width: 600px;">
+        <h3 style="margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
+            <i class="fas fa-exchange-alt" style="color: #667eea;"></i>
+            Migrate VPS to Another Node
+        </h3>
+
+        <div style="margin-bottom: 1.5rem; padding: 1rem; background: rgba(102, 126, 234, 0.1); border: 1px solid rgba(102, 126, 234, 0.2); border-radius: 8px;">
+            <div style="display: flex; align-items: start; gap: 0.75rem;">
+                <i class="fas fa-info-circle" style="color: #667eea; margin-top: 0.25rem;"></i>
+                <div style="font-size: 0.9rem;">
+                    <strong>Live Migration Process:</strong>
+                    <ul style="margin: 0.5rem 0 0 1rem; padding: 0;">
+                        <li>Container will be stopped gracefully</li>
+                        <li>All data will be copied to the target node</li>
+                        <li>Port forwards will be recreated automatically</li>
+                        <li>Container will be started on the new node</li>
+                        <li>Old container will be deleted from source node</li>
+                        <li>Database records will be updated</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Current Node</label>
+            <input type="text" class="form-control" id="currentNodeDisplay" readonly style="background: var(--bg-tertiary); font-weight: 600;">
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Target Node <span style="color: var(--accent-danger);">*</span></label>
+            <select id="targetNodeSelect" class="form-control">
+                <option value="">Select target node...</option>
+                {% for node in nodes %}
+                    {% if node.id != vps.node_id %}
+                    <option value="{{ node.id }}" data-used="{{ node.used_vps }}" data-total="{{ node.total_vps }}">
+                        {{ node.name }} ({{ node.location }}) - {{ node.used_vps }}/{{ node.total_vps }} VPS
+                    </option>
+                    {% endif %}
+                {% endfor %}
+            </select>
+        </div>
+
+        <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.2); border-radius: 8px;">
+            <div style="display: flex; align-items: start; gap: 0.75rem;">
+                <i class="fas fa-exclamation-triangle" style="color: var(--accent-warning); margin-top: 0.25rem;"></i>
+                <div style="font-size: 0.9rem;">
+                    <strong>Important:</strong>
+                    <ul style="margin: 0.5rem 0 0 1rem; padding: 0;">
+                        <li>Migration may take several minutes depending on VPS size</li>
+                        <li>VPS will be temporarily unavailable during migration</li>
+                        <li>Ensure target node has sufficient resources</li>
+                        <li>This action cannot be undone</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.5rem;">
+            <button type="button" class="btn btn-outline" onclick="closeMigrateModal()">Cancel</button>
+            <button type="button" class="btn" onclick="startMigration()" style="background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: none;">
+                <i class="fas fa-exchange-alt"></i> Start Migration
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        padding: 1rem;
+    }
+
+    .modal-content {
+        background: var(--card-bg);
+        border-radius: 0.5rem;
+        padding: 1.5rem;
+        max-width: 600px;
+        width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+    }
+</style>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Suspend VPS
+    async function suspendVPS() {
+        const reason = prompt('Enter suspension reason:', 'Admin action');
+        if (reason === null) return;
+
+        showLoading();
+
+        try {
+            const response = await fetch('/admin/vps/{{ vps.id }}/suspend', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ reason: reason })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('VPS suspended successfully', 'success');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error || 'Failed to suspend VPS', 'danger');
+            }
+        } catch (error) {
+            console.error('Suspend error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Unsuspend VPS
+    async function unsuspendVPS() {
+        if (!confirm('Unsuspend this VPS?')) {
+            return;
+        }
+
+        showLoading();
+
+        try {
+            const response = await fetch('/admin/vps/{{ vps.id }}/unsuspend', {
+                method: 'POST'
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('VPS unsuspended successfully', 'success');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error || 'Failed to unsuspend VPS', 'danger');
+            }
+        } catch (error) {
+            console.error('Unsuspend error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Toggle whitelist
+    async function toggleWhitelist() {
+        const currentState = {{ 'true' if vps.whitelisted else 'false' }};
+        const newState = !currentState;
+
+        showLoading();
+
+        try {
+            const response = await fetch('/admin/vps/{{ vps.id }}/whitelist', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ whitelist: newState })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('Whitelist updated successfully', 'success');
+                setTimeout(() => window.location.reload(), 1500);
+            } else {
+                showToast(result.error || 'Failed to update whitelist', 'danger');
+            }
+        } catch (error) {
+            console.error('Whitelist error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    // Show migrate modal
+    function showMigrateModal() {
+        // Find and display current node name
+        const currentNodeId = {{ vps.node_id }};
+        const nodes = {{ nodes|tojson }};
+        const currentNode = nodes.find(n => n.id === currentNodeId);
+
+        if (currentNode) {
+            document.getElementById('currentNodeDisplay').value = `${currentNode.name} (${currentNode.location})`;
+        } else {
+            document.getElementById('currentNodeDisplay').value = 'Node ID: ' + currentNodeId;
+        }
+
+        document.getElementById('migrateModal').style.display = 'flex';
+    }
+
+    // Close migrate modal
+    function closeMigrateModal() {
+        document.getElementById('migrateModal').style.display = 'none';
+    }
+
+    // Start migration
+    async function startMigration() {
+        const targetNodeId = document.getElementById('targetNodeSelect').value;
+
+        if (!targetNodeId) {
+            showToast('Please select a target node', 'warning');
+            return;
+        }
+
+        if (!confirm('Are you sure you want to migrate this VPS? The VPS will be temporarily unavailable during migration.')) {
+            return;
+        }
+
+        closeMigrateModal();
+        showLoading();
+
+        try {
+            const response = await fetch('/admin/vps/{{ vps.id }}/migrate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ target_node_id: parseInt(targetNodeId) })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('Migration started! Redirecting to progress page...', 'success');
+                setTimeout(() => {
+                    window.location.href = '/admin/vps';
+                }, 1500);
+            } else {
+                showToast(result.error || 'Failed to start migration', 'danger');
+            }
+        } catch (error) {
+            console.error('Migration error:', error);
+            showToast('Network error: ' + error.message, 'danger');
+        } finally {
+            hideLoading();
+        }
+    }
+</script>
+{% endblock %}

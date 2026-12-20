@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Activate License - {{ panel_name or 'HVM Panel' }}</title>
+<script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+:root {
+    --accent-primary:#6366f1;
+    --accent-primary-rgb:99, 102, 241;
+    --accent-secondary:#8b5cf6;
+    --accent-primary-hover:#4f46e5;
+    --accent-light:#818cf8;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#07090e;--card:rgba(17,20,28,.78);--inset:#0c1017;--text:#e8edf5;--text2:#a4adbd;--muted:#6f7a8c;--line:rgba(148,163,184,.16);
+--a1:var(--accent-primary);--a2:#22d3ee;--ok:#10b981;--bad:#ef4444;--warn:#f59e0b;--glow:rgba(var(--accent-primary-rgb), .35)}
+[data-theme="light"]{--bg:#eef1f8;--card:rgba(255,255,255,.88);--inset:#f3f5fb;--text:#111827;--text2:#4b5563;--muted:#6b7280;--line:rgba(15,23,42,.12);--glow:rgba(var(--accent-primary-rgb), .22)}
+html{min-height:100%}
+body{font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1rem;overflow-x:hidden}
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(700px 420px at 85% -5%,rgba(var(--accent-primary-rgb), .28),transparent 60%),radial-gradient(600px 400px at -5% 105%,rgba(34,211,238,.2),transparent 60%)}
+.bg i{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--a2);opacity:.35;animation:fl 16s infinite ease-in-out}
+@keyframes fl{0%,100%{transform:translate(0,0)}50%{transform:translate(40px,-120px)}}
+.theme{position:fixed;top:1rem;right:1rem;z-index:5;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;backdrop-filter:blur(10px)}
+.wrap{position:relative;z-index:1;width:100%;max-width:520px}
+.card{background:var(--card);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:24px;padding:2rem;box-shadow:0 30px 80px -30px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.02) inset;position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,var(--a1),var(--a2),var(--a1));background-size:200% 100%;animation:sh 4s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.head{text-align:center;margin-bottom:1.6rem}
+.logo{width:68px;height:68px;margin:0 auto 1rem;border-radius:20px;display:grid;place-items:center;color:#fff;font-size:1.8rem;background:linear-gradient(135deg,var(--a1),var(--a2));box-shadow:0 14px 34px -10px var(--glow)}
+h1{font-size:1.65rem;font-weight:800;letter-spacing:-.02em;background:linear-gradient(135deg,var(--a1),var(--a2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.sub{color:var(--text2);font-size:.92rem;margin:.35rem 0 .7rem}
+.chips{display:flex;gap:.4rem;justify-content:center;flex-wrap:wrap}
+.chip{padding:.25rem .7rem;border-radius:999px;font-size:.74rem;font-weight:650;border:1px solid var(--line);color:var(--text2);background:var(--inset)}
+.chip i{color:var(--a2);margin-right:.3rem}
+.steps{display:flex;align-items:center;gap:.4rem;margin:0 0 1.4rem;font-size:.74rem;color:var(--muted)}
+.steps div{flex:1;display:flex;align-items:center;gap:.4rem}
+.steps b{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--inset);border:1px solid var(--line);font-size:.7rem}
+.steps .on b{background:var(--a1);border-color:var(--a1);color:#fff}
+.steps .done b{background:var(--ok);border-color:var(--ok);color:#fff}
+.steps span.l{height:1px;flex:1;background:var(--line)}
+.feat{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;margin-bottom:1.4rem}
+.f{display:flex;gap:.6rem;align-items:center;padding:.65rem .75rem;border-radius:12px;background:var(--inset);border:1px solid var(--line);font-size:.8rem;color:var(--text2)}
+.f i{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:.8rem;background:linear-gradient(135deg,var(--a1),var(--a2));flex-shrink:0}
+.box{background:var(--inset);border:1px dashed var(--line);border-radius:14px;padding:.85rem 1rem;margin-bottom:1.3rem}
+.box .lb{font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+.row{display:flex;gap:.6rem;align-items:center}
+.mid{flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.82rem;word-break:break-all;user-select:all}
+.mini{padding:.4rem .7rem;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--text2);cursor:pointer;font-size:.78rem;white-space:nowrap}
+.mini:hover{color:var(--a1);border-color:var(--a1)}
+.mini.done{color:var(--ok);border-color:var(--ok)}
+label{display:block;font-weight:650;font-size:.88rem;margin-bottom:.5rem}
+.inp{position:relative}
+.inp>i.ic{position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:var(--muted)}
+.inp input{width:100%;padding:.95rem 6.2rem .95rem 2.7rem;border-radius:13px;border:2px solid var(--line);background:var(--inset);color:var(--text);font:600 .95rem ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;transition:.2s}
+.inp input:focus{outline:none;border-color:var(--a1);box-shadow:0 0 0 4px var(--glow)}
+.inp.good input{border-color:var(--ok)}.inp.bad input{border-color:var(--bad)}
+.inp .acts{position:absolute;right:.45rem;top:50%;transform:translateY(-50%);display:flex;gap:.25rem}
+.inp .acts button{width:34px;height:34px;border-radius:9px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.inp .acts button:hover{background:var(--card);color:var(--a1)}
+.bar{height:5px;border-radius:99px;background:var(--inset);margin:.55rem 0 .3rem;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a1),var(--a2));transition:width .25s}
+.hint{font-size:.76rem;color:var(--muted);margin-bottom:1.2rem;min-height:1em}
+.btn{width:100%;padding:1rem;border:0;border-radius:13px;color:#fff;font-size:1rem;font-weight:700;cursor:pointer;display:flex;gap:.55rem;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--a1),var(--accent-primary-hover));box-shadow:0 12px 28px -10px var(--glow);transition:.2s}
+.btn:hover:not(:disabled){transform:translateY(-2px)}.btn:disabled{opacity:.55;cursor:not-allowed}
+.alert{display:flex;gap:.7rem;padding:.9rem 1rem;border-radius:13px;margin-bottom:1.2rem;font-size:.88rem;line-height:1.45;animation:dn .25s}
+@keyframes dn{from{opacity:0;transform:translateY(-8px)}}
+.alert.success{background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.35);color:var(--ok)}
+.alert.danger{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:var(--bad)}
+.alert i{margin-top:.15rem}
+.status{display:none;background:var(--inset);border:1px solid var(--line);border-radius:13px;padding:.4rem 1rem;margin-bottom:1.2rem}
+.status.on{display:block}
+.status div{display:flex;justify-content:space-between;padding:.45rem 0;font-size:.84rem;border-bottom:1px solid var(--line)}
+.status div:last-child{border:0}.status span:first-child{color:var(--muted)}.status span:last-child{font-family:ui-monospace,monospace}
+.sec{display:flex;justify-content:center;gap:.5rem;margin-top:1.1rem;color:var(--muted);font-size:.78rem}.sec i{color:var(--ok)}
+.foot{text-align:center;margin-top:1.3rem;padding-top:1.2rem;border-top:1px solid var(--line);font-size:.84rem;color:var(--muted)}
+.foot a{color:var(--a1);text-decoration:none}.foot p+p{margin-top:.4rem;font-size:.78rem}
+.sp{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:s .6s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+@media(max-width:560px){.card{padding:1.4rem;border-radius:20px}.feat{grid-template-columns:1fr}.steps b+em{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="bg"><i style="left:12%;top:70%"></i><i style="left:35%;top:85%;animation-delay:3s"></i><i style="left:62%;top:75%;animation-delay:6s"></i><i style="left:86%;top:80%;animation-delay:9s"></i></div>
+<button class="theme" id="themeBtn" title="Toggle theme"><i class="fas fa-sun"></i></button>
+
+<div class="wrap"><div class="card">
+  <div class="head">
+    <div class="logo"><i class="fas fa-shield-halved"></i></div>
+    <h1>{{ panel_name or 'HVM Panel' }}</h1>
+    <p class="sub">Activate your license to unlock the panel</p>
+    <div class="chips"><span class="chip"><i class="fas fa-bolt"></i>V10 Ultra</span><span class="chip"><i class="fas fa-lock"></i>Encrypted</span></div>
+  </div>
+
+  <div class="steps" id="steps">
+    <div class="done"><b><i class="fas fa-check"></i></b><em style="font-style:normal">Machine ID</em></div><span class="l"></span>
+    <div class="on" id="s2"><b>2</b><em style="font-style:normal">License key</em></div><span class="l"></span>
+    <div id="s3"><b>3</b><em style="font-style:normal">Activated</em></div>
+  </div>
+
+  <div class="feat">
+    <div class="f"><i class="fas fa-server"></i>LXC &amp; KVM VPS</div>
+    <div class="f"><i class="fas fa-cubes"></i>Proxmox support</div>
+    <div class="f"><i class="fas fa-terminal"></i>Web console</div>
+    <div class="f"><i class="fas fa-right-left"></i>Safe node migration</div>
+  </div>
+
+  {% if machine_id %}
+  <div class="box">
+    <div class="lb"><i class="fas fa-fingerprint"></i> Your Machine ID</div>
+    <div class="row"><span class="mid" id="machineId">{{ machine_id }}</span>
+      <button type="button" class="mini" id="copyBtn" onclick="copyMachineId()"><i class="fas fa-copy"></i> Copy</button></div>
+  </div>
+  {% endif %}
+
+  <div id="alertContainer">{% if error %}<div class="alert danger"><i class="fas fa-circle-exclamation"></i><span>{{ error }}</span></div>{% endif %}</div>
+
+  <div class="status" id="statusBox"><div><span>Status</span><span id="statusStatus">—</span></div><div><span>Expires</span><span id="statusExpires">—</span></div></div>
+
+  <form id="licenseForm" onsubmit="activateLicense(event)" novalidate>
+    <label for="licenseKey"><i class="fas fa-key"></i> License Key</label>
+    <div class="inp" id="inpWrap">
+      <i class="fas fa-lock ic"></i>
+      <input type="text" id="licenseKey" name="license_key" placeholder="HVM-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" autocomplete="off" spellcheck="false" autocapitalize="characters" required>
+      <div class="acts"><button type="button" id="pasteBtn" title="Paste"><i class="fas fa-paste"></i></button><button type="button" id="clearBtn" title="Clear"><i class="fas fa-xmark"></i></button></div>
+    </div>
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="hint" id="hint">Format: HVM-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX</div>
+    <button type="submit" class="btn" id="submitBtn" disabled><i class="fas fa-unlock"></i><span>Activate License</span></button>
+  </form>
+
+  <div class="sec"><i class="fas fa-shield-halved"></i><span>Signed &amp; verified by the license server</span></div>
+  <div class="foot">
+    <p>Made by <strong>Papia Gamers</strong></p>
+    <p>Need help? <a href="mailto:support@hvmpanel.com">Contact support</a></p>
+  </div>
+</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const RE=/^HVM(-[A-Z0-9]{8}){4}$/;
+function showAlert(msg,type){const d=document.createElement('div');d.className='alert '+type;const i=document.createElement('i');i.className='fas fa-'+(type==='success'?'circle-check':'circle-exclamation');const s=document.createElement('span');s.textContent=msg;d.append(i,s);$('alertContainer').replaceChildren(d);}
+function resetBtn(){const b=$('submitBtn');b.disabled=!RE.test($('licenseKey').value);b.innerHTML='<i class="fas fa-unlock"></i><span>Activate License</span>';}
+function showStatus(d){$('statusStatus').textContent='Active ✓';$('statusExpires').textContent=d.expires_at?new Date(d.expires_at+'Z').toLocaleDateString():'Lifetime';$('statusBox').classList.add('on');}
+function fmt(raw){let v=raw.toUpperCase().replace(/[^A-Z0-9]/g,'');if(v.startsWith('HVM'))v=v.slice(3);v=v.slice(0,32);const p=[];for(let i=0;i<v.length;i+=8)p.push(v.slice(i,i+8));return {text:p.length?'HVM-'+p.join('-'):'',len:v.length};}
+function refresh(){const r=fmt($('licenseKey').value);$('licenseKey').value=r.text;$('barFill').style.width=(r.len/32*100)+'%';
+ const ok=RE.test(r.text);$('inpWrap').className='inp'+(ok?' good':(r.len>0&&r.len<32?'':''));$('submitBtn').disabled=!ok;
+ $('hint').textContent=ok?'Looks good — ready to activate.':(r.len?(32-r.len)+' characters to go':'Format: HVM-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX');}
+$('licenseKey').addEventListener('input',refresh);
+$('clearBtn').onclick=()=>{$('licenseKey').value='';refresh();$('licenseKey').focus();};
+$('pasteBtn').onclick=async()=>{try{$('licenseKey').value=await navigator.clipboard.readText();refresh();}catch(e){$('licenseKey').focus();showAlert('Paste with Ctrl+V — the browser blocked clipboard access.','danger');}};
+function activateLicense(ev){ev.preventDefault();const key=$('licenseKey').value.trim().toUpperCase();
+ if(!RE.test(key)){showAlert('Key format must be HVM-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX','danger');$('inpWrap').className='inp bad';return;}
+ const b=$('submitBtn');b.disabled=true;b.innerHTML='<div class="sp"></div><span>Contacting server…</span>';
+ fetch('/activate-license',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify({license_key:key})})
+ .then(r=>r.json().catch(()=>({success:false,message:'Unexpected server response.'})))
+ .then(d=>{if(d.success){showAlert(d.message||'License activated successfully!','success');if(d.expires_at!==undefined)showStatus(d);$('s2').className='done';$('s3').className='done';b.innerHTML='<i class="fas fa-check"></i><span>Activated</span>';setTimeout(()=>{location.href='/';},2000);}
+  else{showAlert(d.message||d.error||'Invalid license key.','danger');$('inpWrap').className='inp bad';resetBtn();}})
+ .catch(()=>{showAlert('Network error — please try again.','danger');resetBtn();});}
+function copyMachineId(){const el=$('machineId'),btn=$('copyBtn');if(!el)return;const t=el.textContent.trim();
+ const done=()=>{btn.classList.add('done');btn.innerHTML='<i class="fas fa-check"></i> Copied';setTimeout(()=>{btn.classList.remove('done');btn.innerHTML='<i class="fas fa-copy"></i> Copy';},1500);};
+ if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done);}else{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();try{document.execCommand('copy');done();}catch(e){}a.remove();}}
+function setTheme(t){document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('theme',t);}catch(e){}$('themeBtn').innerHTML='<i class="fas fa-'+(t==='dark'?'sun':'moon')+'"></i>';}
+$('themeBtn').onclick=()=>setTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');
+setTheme(document.documentElement.getAttribute('data-theme')||'dark');
+</script>
+</body></html>
