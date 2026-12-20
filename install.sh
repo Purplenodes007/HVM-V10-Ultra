@@ -25,7 +25,10 @@ while true; do
     echo "╠══════════════════════════════════════╣"
     echo "║  1. Install HVM Panel                ║"
     echo "║  2. Install HVM Node                 ║"
+    echo "║  3. Update HVM Panel                 ║"
     echo "║  0. Exit                             ║"
+    echo "╠══════════════════════════════════════╣"
+    echo "║       Made By PurpleGamerz           ║"
     echo "╚══════════════════════════════════════╝"
     echo
     read -rp "Select an option: " choice
@@ -33,6 +36,7 @@ while true; do
     case "$choice" in
         1) bash "$REPO_DIR/installer/install.sh" panel ;;
         2) bash "$REPO_DIR/installer/install.sh" node ;;
+        3) bash "$REPO_DIR/installer/update-panel.sh" ;;
         0) exit 0 ;;
         *) echo "Invalid option."; sleep 2 ;;
     esac
